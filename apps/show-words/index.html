@@ -429,6 +429,12 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     <input type="file" id="olFile" accept=".pdf,.txt,application/pdf,text/plain" hidden="">
     <p class="scopehint" id="olHint">Choose a PDF or text outline. The verses each point cites go into the search box, one slide per point, separated by <b>|</b>; press <kbd>Enter</kbd> there to select the first verse, then <kbd>Enter</kbd> for slides or <kbd>Space</kbd> for scrolling slides.</p>
     <p id="olNote" hidden=""></p>
+    <div id="translationSettings" hidden>
+      <div class="fonthead">Translations</div>
+      <div class="chips"><button type="button" id="showExtraVersions" aria-pressed="false">Show other built-in versions</button>
+        <button type="button" id="retryExtraVersions" hidden>Retry translations</button></div>
+      <p class="scopehint" id="extraVersionsStatus" role="status" hidden></p>
+    </div>
     <div class="fonthead">Presenting</div>
     <div class="chips" id="extModeChips" role="group" aria-label="Where to present"></div>
     <div class="chips"><button type="button" id="extConnect">Connect a display…</button><button type="button" id="extClearBtn">Clear display</button></div>
@@ -570,6 +576,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     <li>Put the word in quotes to force a word search, e.g. <code>"mark"</code> or <code>"job"</code>, since those are also book names</li>
   </ul>
 
+  <p>Under the <strong>settings cog</strong>, choose <strong>Show other built-in versions</strong> to see the editions loading in the background.</p>
   <p>Click the <strong>cog icon</strong> beside the <strong>?</strong> button (or press <kbd>\</kbd>) to open the word-search scope panel and limit word searches to the Old Testament, the New Testament, a section (Law, Gospels, …) or any books you tick. Click a section again to remove it. Inside the panel, move with the arrow keys or <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd>, and press <kbd>Space</kbd> or <kbd>Enter</kbd> to choose. Press <kbd>D</kbd> in the panel to reset the theme to Auto and both colors to default (again to undo), and <kbd>A</kbd> to choose All books (again to undo). References are never limited by the scope. The panel also has a <strong>Font style</strong> row to change the typeface and a <strong>Theme</strong> row (Auto, Light, Dark, Black on white, White on black) and <strong>Colors</strong> rows to pick a primary and a secondary color from a palette; and an <strong>Images</strong> row for your logo and a background picture for presentations. Your choices are remembered.</p>
 
   <h3>Keys that are easy to remember</h3>
@@ -667,12 +674,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 
 <!--EMBED-->
 <script>
-// Scripture loader, matching Logostype's scripture-text.js: downloads the text from
-// the configured API, caches it in IndexedDB with a localStorage backup, and refreshes
-// the cache after 15 days. First use and cache refresh need an internet connection; a
-// fresh cached copy works offline. Unlike Logostype, the raw text is returned with the
-// reference prefixes kept ("Gen. 1:1 In the beginning...") because Show Words parses the
-// references itself.
+// Keep the shared Scripture text and its reference prefixes for offline lookup.
 (function () {
   "use strict";
 
@@ -727,37 +729,31 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     });
   }
 
-  window.loadScriptureText = function (forceRefresh) {
-    var text = null;
-    var lastFetch = 0;
-
-    try { lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0; } catch (e) { /* ignore */ }
-    var cacheExpired = !lastFetch || Date.now() - lastFetch > FIFTEEN_DAYS;
-
-    var useCache = !forceRefresh && !cacheExpired;
-
-    var stored = useCache ? idbGet(CACHE_KEY).catch(function () { return null; }) : Promise.resolve(null);
-    return stored.then(function (fromIdb) {
-      if (typeof fromIdb === "string" && fromIdb.trim()) return fromIdb;
-      if (useCache) {
-        try {
-          var saved = localStorage.getItem(CACHE_KEY);
-          if (saved && saved.trim()) text = saved;
-        } catch (e) { /* ignore */ }
-      }
+  window.readCachedShowWordsScripture = function () {
+    return idbGet(CACHE_KEY).catch(function () { return null; }).then(function (text) {
       if (text) return text;
-      console.log("Show Words: downloading Scripture from", SRC_URL);
-      return download().then(function (fresh) {
-        text = fresh;
-        return idbPut(CACHE_KEY, text).catch(function () { /* ignore */ }).then(function () {
-          try {
-            localStorage.setItem(CACHE_KEY, text);
-            localStorage.setItem(FETCH_DATE_KEY, String(Date.now()));
-          } catch (e) { /* ignore */ }
-          return text;
-        });
-      });
+      try { return localStorage.getItem(CACHE_KEY); } catch (e) { return null; }
     });
+  };
+
+  var scriptureRefresh;
+  window.refreshShowWordsScripture = function (force) {
+    var lastFetch = 0;
+    try { lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0; } catch (e) {}
+    if (!force && Date.now() - lastFetch < FIFTEEN_DAYS) return Promise.resolve(null);
+    if (!force && navigator.onLine === false) return Promise.resolve(null);
+    if (scriptureRefresh) return scriptureRefresh;
+    scriptureRefresh = download().then(function (text) {
+      var lines = text.trim().split(/\r?\n/);
+      if (lines.length !== 31103 || !lines.every(function (line) {
+        return /^(?:[1-3]\s*)?[A-Za-z][A-Za-z .-]*?\s*\d+:\d+\s+\S/.test(line);
+      })) throw new Error("The Recovery Version source has changed.");
+      return idbPut(CACHE_KEY, text).catch(function () {}).then(function () {
+        try { localStorage.setItem(FETCH_DATE_KEY, String(Date.now())); } catch (e) {}
+        return text;
+      });
+    }).finally(function () { scriptureRefresh = null; });
+    return scriptureRefresh;
   };
 })();
 </script>
@@ -907,7 +903,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function setDecap(on) {
     decapOn = on;
     try { localStorage.setItem("lsm_decap", on ? "1" : "0"); } catch (err) {}
-    versions.forEach(function (v) {
+    versions.concat(hiddenVersions).forEach(function (v) {
       v.flat.forEach(function (e) { if (e.lowText !== undefined) e.text = on ? e.lowText : e.capText; });
     });
     refreshVersionView();
@@ -2554,11 +2550,11 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     if (!v) return;
     cur = i; data = v.data; labels = v.labels; noChap = v.noChap; flat = v.flat; count = v.count;
   }
-  function addVersion(text, name, temporary) {
+  function addVersion(text, name, temporary, hidden) {
     var prev = versions.length ? cur : 0;
     var n = parseText(text);   // parseText writes the globals; capture them, then restore the active version
     if (!n) { if (versions.length) activate(prev); return 0; }
-    versions.push({ name: name, temporary: !!temporary, greek: isGreekText(text), text: text, data: data, labels: labels, noChap: noChap, flat: flat, count: count });
+    (hidden ? hiddenVersions : versions).push({ name: name, temporary: !!temporary, greek: isGreekText(text), text: text, data: data, labels: labels, noChap: noChap, flat: flat, count: count });
     activate(versions.length === 1 ? 0 : prev);
     return n;
   }
@@ -2577,6 +2573,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     ["Leningrad Codex", "HebrewLeningradCodex", 23319, 1, 39, 930, 1],
     ["Aleppo Codex", "HebrewAleppoCodex", 22995, 1, 39, 929, 0]
   ];
+  var hiddenVersions = [], showExtraVersions = false;
   var tempGeneration = 0, tempMessage = "", tempLoading = false;
   var BEBLIA_SOURCE = "https://raw.githubusercontent.com/Beblia/Holy-Bible-XML-Format/61622da8959f66266a977e50effd9534e9093384/";
 
@@ -2614,15 +2611,15 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   }
 
   function loadTemporaryVersions() {
-    if (embeddedMode || tempLoading) return Promise.resolve();
+    if (embeddedMode || tempLoading || !count) return Promise.resolve();
     var generation = tempGeneration, failed = [];
     tempLoading = true;
     var chain = Promise.resolve();
     TEMP_TRANSLATIONS.forEach(function (spec) {
       chain = chain.then(function () {
-        if (generation !== tempGeneration || versions.some(function (v) { return v.name.replace(/\.[^.]+$/, "") === spec[0]; })) return;
+        if (generation !== tempGeneration || versions.concat(hiddenVersions).some(function (v) { return v.name.replace(/\.[^.]+$/, "") === spec[0]; })) return;
         tempMessage = "Loading " + spec[0] + " for this session…";
-        renderInfo();
+        renderTranslationSettings();
         var controller = new AbortController();
         var timeout = setTimeout(function () { controller.abort(); }, 30000);
         return fetch(BEBLIA_SOURCE + spec[1] + "Bible.xml", { cache: "no-store", signal: controller.signal })
@@ -2633,7 +2630,8 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
           .then(function (xml) {
             if (generation !== tempGeneration) return;
             var text = parseBeblia(xml, spec);
-            loadVersions([{ name: spec[0] + ".txt", text: text }], false, false, true);
+            if (showExtraVersions) loadVersions([{ name: spec[0] + ".txt", text: text }], false, false, true);
+            else if (count) addVersion(text, spec[0] + ".txt", true, true);
           })
           .catch(function (err) { failed.push(spec[0]); console.warn("Could not load " + spec[0] + ":", err); })
           .then(function () { clearTimeout(timeout); });
@@ -2643,7 +2641,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       tempLoading = false;
       if (generation !== tempGeneration) return;
       tempMessage = failed.length ? "Could not load " + failed.join(", ") + ". Connect to the internet and retry." : "";
-      renderInfo();
+      renderTranslationSettings();
     });
   }
 
@@ -2891,12 +2889,13 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     });
   }
   function clearAll() {
-    tempGeneration++; tempMessage = "";
+    tempGeneration++; tempMessage = ""; hiddenVersions = [];
     kv("readwrite", function (s) { return s.delete("versions"); }).catch(function () {});
     kv("readwrite", function (s) { return s.delete("bible"); }).catch(function () {});
     chapSaved = null;
     versions = []; cur = 0; data = {}; labels = {}; noChap = {}; flat = []; count = 0;
     $("info").hidden = true; $("load").hidden = false;
+    renderTranslationSettings();
     $("results").innerHTML = ""; $("status").textContent = ""; $("status").className = "";
     updateVersionUI();
   }
@@ -2927,16 +2926,6 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       info.appendChild(g);
     });
     if (embeddedMode) return;
-    if (tempMessage) {
-      var note = document.createElement("span");
-      note.setAttribute("role", "status"); note.textContent = " " + tempMessage;
-      info.appendChild(note);
-      if (!tempLoading) {
-        var retry = document.createElement("button");
-        retry.type = "button"; retry.className = "link"; retry.textContent = "Retry translations";
-        retry.onclick = loadTemporaryVersions; info.appendChild(retry);
-      }
-    }
     function link(label, fn) {
       info.appendChild(document.createTextNode(" \u00b7 "));
       var l = document.createElement("button");
@@ -2975,6 +2964,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       st.className = bad.length ? "error" : "";
     }
     embeddedMode = !!embedded;
+    renderTranslationSettings();
     if (save && added) saveVersions();
     renderInfo(); updateVersionUI();
     if (versions.length > 1) {
@@ -4356,7 +4346,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     el.appendChild(head); el.appendChild(grid);
     if (versions.length < 2) {
       var note = document.createElement("div"); note.className = "sbsnote";
-      note.textContent = "Only one version is loaded. Add more versions to compare them here.";
+      note.textContent = "Open the settings cog and choose Show other built-in versions, or import another version.";
       el.appendChild(note);
     }
     (presenting ? $("present") : document.body).appendChild(el);   // true full screen only shows the presentation's own contents
@@ -5137,6 +5127,47 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   });
 
   // -- settings in the cog panel --
+  function renderTranslationSettings() {
+    var status = $("extraVersionsStatus");
+    $("translationSettings").hidden = embeddedMode || (!count && !hiddenVersions.length);
+    status.textContent = tempMessage;
+    status.hidden = !tempMessage;
+    $("retryExtraVersions").hidden = tempLoading || !tempMessage;
+  }
+  $("retryExtraVersions").onclick = loadTemporaryVersions;
+  $("showExtraVersions").onclick = function () {
+    showExtraVersions = !showExtraVersions;
+    this.classList.toggle("on", showExtraVersions);
+    this.setAttribute("aria-pressed", String(showExtraVersions));
+    var active = versions[cur];
+    if (showExtraVersions) {
+      versions = versions.concat(hiddenVersions);
+      hiddenVersions = [];
+      if (!count) activate(0);
+      if (!versionsReordered) orderDefaultVersions();
+    } else {
+      hiddenVersions = versions.filter(function (v) { return v.temporary; });
+      versions = versions.filter(function (v) { return !v.temporary; });
+      activate(Math.max(0, versions.indexOf(active)));
+    }
+    if (sbsEl) sbsClose(false);
+    if (!versions.length) {
+      cur = 0; data = {}; labels = {}; noChap = {}; flat = []; count = 0;
+      compareMode = false; cmp = null;
+      $("results").textContent = ""; $("status").textContent = "";
+      $("info").hidden = true; $("load").hidden = false;
+      updateVersionUI();
+      return;
+    }
+    if (!compareMode && versions.length > 1 && verses().length === 1) {
+      var row = verses()[0].dataset;
+      renderSingle(+row.bi, +row.ch, +row.v);
+    }
+    refreshVersionView();
+    renderInfo();
+    updateVersionUI();
+  };
+
   var EXT_MODES = [["Auto", "auto"], ["This screen", "local"], ["External display", "ext"]], extModeBtns = [];
   EXT_MODES.forEach(function (m) {
     var b = document.createElement("button"); b.type = "button"; b.textContent = m[0]; b.dataset.m = m[1];
@@ -5790,32 +5821,60 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   if (!isCoarse()) $("q").focus();
   var emb = document.getElementById("embedded"), embData = null;
   if (emb) { try { embData = JSON.parse(emb.textContent); } catch (e) {} }
-  function fromNetwork() {
-    $("status").textContent = "Downloading the Bible text\u2026";
-    return loadScriptureText()
-      .then(function (t) { loadVersions([{ name: "RcV.txt", text: t }], true, false); })
-      .catch(function (err) {
-        console.warn("Scripture download failed:", err);
-        $("status").textContent = "Could not download the Bible text. Connect to the internet and reload.";
-        $("status").className = "error";
-      });
+  function loadRecoveryVersion() {
+    $("status").textContent = "Loading the Bible text…";
+    return readCachedShowWordsScripture().then(function (text) {
+      return text || refreshShowWordsScripture(true);
+    }).then(function (text) {
+      loadVersions([{ name: "RcV.txt", text: text }], true, false);
+    }).catch(function (err) {
+      console.warn("Scripture download failed:", err);
+      $("status").textContent = "Could not download the Bible text. Connect to the internet and reload.";
+      $("status").className = "error";
+    });
+  }
+  function refreshRecoveryVersion() {
+    var original = versions.find(function (v) { return v.name === "RcV.txt" && v.count === 31103; });
+    if (!original) return;
+    refreshShowWordsScripture(false).then(function (text) {
+      var index = versions.indexOf(original);
+      if (!text || text === original.text || index < 0) return;
+      if (!addVersion(text, original.name, false)) return;
+      versions[index] = versions.pop();
+      activate(cur);
+      saveVersions();
+      refreshVersionView();
+      renderInfo();
+    }).catch(function (err) { console.warn("Scripture refresh failed:", err); });
   }
   if (embData && (embData.versions || embData.text)) {
     loadVersions(embData.versions || [{ name: embData.name || "embedded", text: embData.text }], false, true);
   } else {
     kv("readonly", function (s) { return s.get("versions"); })
       .then(function (rec) {
-        if (rec && rec.length) { loadVersions(rec, false, false); return; }
-        return kv("readonly", function (s) { return s.get("bible"); })   // older single-file format
+        if (rec && rec.length) {
+          var primary = rec.find(function (v) { return v.name === "RcV.txt"; });
+          if (!primary) { loadVersions(rec, false, false); return; }
+          loadVersions([primary], false, false);
+          var rest = rec.filter(function (v) { return v !== primary; });
+          var generation = tempGeneration;
+          if (rest.length) setTimeout(function () {
+            if (generation === tempGeneration) loadVersions(rest, false, false);
+          }, 0);
+          return;
+        }
+        return kv("readonly", function (s) { return s.get("bible"); })
           .then(function (old) {
             if (old) { loadVersions([old], true, false); return; }
-            // nothing stored on this device yet: download the text the way Logostype
-            // does (scripture-text.js: API + IndexedDB/localStorage cache, 15-day refresh)
-            return fromNetwork();
+            return loadRecoveryVersion();
           });
       })
-      .catch(function (err) { console.warn("Reading stored versions failed:", err); return fromNetwork(); })
-      .then(loadTemporaryVersions);
+      .catch(function (err) { console.warn("Reading stored versions failed:", err); return loadRecoveryVersion(); })
+      .then(function () {
+        refreshRecoveryVersion();
+        loadTemporaryVersions();
+      });
+    window.addEventListener("online", refreshRecoveryVersion);
   }
 })();
 </script>  <script id="acswebapps-usage">
@@ -5906,7 +5965,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="verse-lookup-v66">
+<script id="acswebapps-updater" data-version="verse-lookup-v67">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
