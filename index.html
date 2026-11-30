@@ -117,6 +117,7 @@
               aria-label="Search apps"
               autocomplete="off" />
           </div>
+          <button id="offline-first" class="chip view-toggle" type="button" aria-pressed="false" aria-controls="grid" hidden>Offline first</button>
         </div>
 
         <div class="apps-heading-row">
@@ -215,7 +216,7 @@
     </dialog>
 
     <script src="assets/apps.js"></script>
-    <script id="acswebapps-updater" src="assets/main.js" data-version="acswebapps-home-v52"></script>
+    <script id="acswebapps-updater" src="assets/main.js" data-version="acswebapps-home-v53"></script>
     <script>
       if ("serviceWorker" in navigator && location.protocol !== "file:") {
         addEventListener("load", () => navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {}));

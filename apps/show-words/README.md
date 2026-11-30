@@ -71,3 +71,5 @@ Press **⌘+U** or choose **Check for updates** in the app’s **?** help panel.
 Translation buttons and side-by-side rows support click-and-drag reordering; number shortcuts follow the new order and the active translation stays selected. Reordering applies to the current session; automatic translations use their default order on reload. Temporary translations remain session-only. Removing one translation or all translations requires a theme-matched confirmation dialog with Cancel and Remove buttons; Escape cancels.
 
 Greek and Hebrew editions provide verse text without a critical apparatus. Hebrew source numbering is preserved and can differ from English numbering; source omissions remain unavailable. Use version buttons beyond version 10, or drag an edition earlier to give it a number shortcut. Hebrew verse bodies use automatic text direction.
+
+Link directly to a verse, chapter, or passage with `?ref=John%203%3A16-18` or `#ref=John%203%3A16-18`. Show Words runs the lookup once the Bible text loads. If both forms are present, the fragment takes precedence.

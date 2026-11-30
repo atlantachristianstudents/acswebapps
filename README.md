@@ -45,9 +45,9 @@ For contributors: start with the [product vision](VISION.md), [design guide](DES
 | [Test](https://acswebapps.com/apps/test/) | Recite memorized text by typing it, whether it's a Bible verse or another passage. Compare your response with the reference to find missing, changed, and extra words. | beta |
 | [Verse Review](https://acswebapps.com/apps/verse-review/) | Create Bible verse flashcards to practice memorizing Scripture, then review each card on a spaced schedule. Private and offline-friendly. | beta |
 | [QR Code](https://acswebapps.com/apps/qr-code/) | Create static, customizable QR codes for URLs, Wi‑Fi, email, SMS, phone, vCard, location, WhatsApp, reviews, PayID, and calendar events. Shape, color, gradient, logo, PNG/SVG export, and themes — all offline. | beta |
-| [Show Songs](https://acswebapps.com/apps/show-songs/) | Display hymn numbers or any text full-screen for projectors and livestreams, including hymn cross-references in Chinese, Korean, Spanish, and Burmese. | live |
+| [Show Songs](https://acswebapps.com/apps/show-songs/) | Display hymn numbers or any text full-screen for projectors and livestreams, including hymn cross-references in Chinese, Korean, Spanish, and Burmese. Link to a hymn number, title, or lyric with `#song=309` or `#song=Father%20Abraham`. | live |
 | [Tune](https://acswebapps.com/apps/tune/) | Chromatic instrument tuner, metronome, tone generator, and chord/key detection using your device microphone. Also maintained in the standalone [Tune repository](https://github.com/zioninzion/tune). | live |
-| [Show Words](https://acswebapps.com/apps/show-words/) | Look up Bible verses and present them full-screen, with fitted and synchronized scrolling modes for external displays, outline import, a downloadable Recovery Version, and session-only editions in English (seven), Greek (SBLGNT and THGNT), and Hebrew (Leningrad and Aleppo). Press Command+D to toggle the display window or X to open the current verse’s original-language analysis on BibleHub. | live |
+| [Show Words](https://acswebapps.com/apps/show-words/) | Look up Bible verses and present them full-screen, with fitted and synchronized scrolling modes for external displays, outline import, a downloadable Recovery Version, and session-only editions in English (seven), Greek (SBLGNT and THGNT), and Hebrew (Leningrad and Aleppo). Link to a passage with `?ref=John%203%3A16-18` or `#ref=John%203%3A16-18`. Press Command+D to toggle the display window or X to open the current verse’s original-language analysis on BibleHub. | live |
 | [Songbook](https://acswebapps.com/apps/songs/) | Browse the Songbase catalog, build and share songbooks, and present lyrics full-screen. Songs are cached for offline use after the first sync. | beta |
 
 Statuses: **live** (stable), **beta** (usable, still changing), and **soon** (listed but not yet available).
@@ -94,6 +94,8 @@ A few apps bundle or use specialized pieces:
 3. Load an app once while online. After the service worker caches it, the app opens without a connection.
 
 Open a card from the installed **ACS Web Apps** directory to use it in the same window. The floating **← Home** link returns you to the directory. Apps opened from their own installed icons omit the floating link.
+
+Choose **Offline first** on the homepage to bring apps that can open from this browser’s cache to the top. Some apps require a separate download for offline Scripture, songs, or other content.
 
 Each app has its own manifest and service worker, so apps can be installed independently and keep their own offline cache. The microphone-dependent Tune app requires a secure context (HTTPS or `localhost`).
 

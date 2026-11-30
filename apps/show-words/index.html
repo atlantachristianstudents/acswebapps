@@ -768,6 +768,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function isCoarse() { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }
   var SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;  // pristine copy, for export
   var pron = { on: false, words: [], idx: 0, host: null, saved: "", verse: null };   // pronunciation mode
+  var linkedReference = "";
   var versions = [], cur = 0, embeddedMode = false;   // loaded text files ("versions"); cur = active one
 
   var BOOKS = [
@@ -2979,6 +2980,10 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     if (versions.length > 1) {
       if (compareMode) renderSingle(cmp.bi, cmp.ch, cmp.v);
       else if (verses().length === 1) { var d0 = verses()[0]; renderSingle(+d0.dataset.bi, +d0.dataset.ch, +d0.dataset.v); }
+    }
+    if (linkedReference) {
+      if ($("q").value === linkedReference) show(linkedReference);
+      linkedReference = "";
     }
   }
 
@@ -5770,6 +5775,18 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     else focusVerse(v);
   });
 
+  function lookupFromUrl() {
+    var ref = (new URLSearchParams(location.hash.slice(1)).get("ref") ||
+      new URLSearchParams(location.search).get("ref") || "").trim();
+    // Keep URL-supplied chapter and verse numbers within the parser's practical range.
+    if (!ref || /\d{4}/.test(ref)) { linkedReference = ""; return; }
+    clearTimeout(liveTimer); liveTimer = null;
+    $("q").value = ref;
+    linkedReference = count ? "" : ref;
+    if (count) show(ref);
+  }
+  window.addEventListener("hashchange", lookupFromUrl);
+  lookupFromUrl();
   if (!isCoarse()) $("q").focus();
   var emb = document.getElementById("embedded"), embData = null;
   if (emb) { try { embData = JSON.parse(emb.textContent); } catch (e) {} }
@@ -5889,7 +5906,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="verse-lookup-v64">
+<script id="acswebapps-updater" data-version="verse-lookup-v66">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

@@ -14,6 +14,13 @@ The app, home-page listing, and installed shortcut use a music-and-presentation-
 ## Local use
 Run `python3 -m http.server 8000` in this folder and open http://localhost:8000. Or just open index.html directly; it is fully self-contained.
 
+## Direct lookup links
+
+- Open an English hymn number with [`#song=309`](https://acswebapps.com/apps/show-songs/#song=309).
+- Look up a title or lyric with [`#song=Father%20Abraham`](https://acswebapps.com/apps/show-songs/#song=Father%20Abraham). The link selects the same first result as Enter in song search. If there is no match, it opens search with the lookup filled in.
+
+To build links, URL-encode the lookup value. The `?song=` query parameter also works. Press Space after opening a song to present its lyrics.
+
 ## Shortcuts
 Press `?` or `/` in number mode or during presentation to see that mode’s shortcuts. In text mode, use `Ctrl/Cmd+/` or `Ctrl/Cmd+?`. Press a key without Ctrl, Cmd, or Alt to close help.
 
