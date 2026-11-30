@@ -16,7 +16,7 @@ Open the address once while online; the app caches itself. After that it works w
 ## Notes
 
 - After the first visit, the service worker serves cached app pages immediately. Show Words opens with the locally saved Recovery Version (RcV) when available. A new device downloads the text from the shared RcV source. After 15 days the app checks for refreshed text in the background and keeps the saved copy if the refresh fails.
-- After the primary text is ready, Show Words loads NIV, KJV, ESV, NLT, NKJV, CSB, NASB, SBLGNT, THGNT, Leningrad Codex, and Aleppo Codex in the background from a pinned revision of [Beblia’s XML repository](https://github.com/Beblia/Holy-Bible-XML-Format). To make these editions available in search and comparison, open the settings cog and select **Show other built-in versions**. The setting starts off on each page load. The same panel shows progress and offers **Retry translations** if a download fails. These editions are held in memory for the current session. RcV and imported editions are saved for offline use. Embedded copies use only the text included in the export.
+- After the primary text is ready, Show Words loads NIV, KJV, ESV, NLT, NKJV, CSB, NASB, SBLGNT, THGNT, Leningrad Codex, and Aleppo Codex in the background from a pinned revision of [Beblia’s XML repository](https://github.com/Beblia/Holy-Bible-XML-Format). Open **Settings → Translations** or **Manage translations** beside the active editions. Check individual built-in editions to include them in the current session. Uncheck to hide one and check it again to restore it immediately once downloaded. **Show all** and **Hide all** change the whole selection. The app loads selected editions next in the queue, shows progress beside each edition, and offers **Retry failed downloads**. Built-in extras start hidden on each page load. These editions are held in memory for the current session. RcV and imported editions are saved for offline use. Embedded copies use only the text included in the export.
 - Additional verse text files can be imported and stored on that device.
 - In search and presentation modes, press **1–9** to select versions 1–9 or **0** to select the tenth version. Digits typed in a text field continue to enter text.
 - In grouped passages, the focus ring surrounds the verse and its superscript number together.
@@ -31,7 +31,7 @@ Open the address once while online; the app caches itself. After that it works w
 
 ## External display
 
-With a display connected, fitted presentations put the verses on that screen and turn this device into the control panel. Scrolling presentations and scrolling slides stay open on this device, and the audience window follows your reading position.
+With a display connected, fitted and scrolling presentations open a control panel on this device with a live audience preview. In Scroll Present, use **Scroll up**, **Scroll down**, the keyboard, or a vertical swipe or mouse wheel over the preview to move the passage on both screens. For grouped slides, **Previous slide** and **Next slide** preview the opening verse of each neighboring slide and jump directly to it. On staged slides, **Previous step** and **Next step** move through reveals.
 
 - Scrolling slides show each Scripture reference or range inline at the start of its passage on both screens.
 - The audience display follows the presenting device’s theme and custom colors while waiting or showing verses. In **Auto**, both screens use the presenting device’s light or dark setting.
@@ -68,7 +68,7 @@ Browser pinch-to-zoom is disabled. Single-finger scrolling, input editing, and t
 
 Press **⌘+U** or choose **Check for updates** in the app’s **?** help panel. Save your work first. The app checks for a newer version, downloads and activates it, and restarts when needed. Status messages cover offline use, failures, and an already-current app. Downloaded content in IndexedDB is preserved.
 
-Translation buttons and side-by-side rows support click-and-drag reordering; number shortcuts follow the new order and the active translation stays selected. Reordering applies to the current session; automatic translations use their default order on reload. Temporary translations remain session-only. Removing one translation or all translations requires a theme-matched confirmation dialog with Cancel and Remove buttons; Escape cancels.
+Translation buttons and side-by-side rows support click-and-drag reordering; number shortcuts follow the new order and the active translation stays selected. Reordering applies to the current session; automatic translations use their default order on reload. Temporary translations remain session-only. Use **Import text files…** to add local translations. Removing saved text asks for confirmation. Choose **Add back** in the same panel to restore it until the page is closed or reloaded. After that, an imported translation can be added again from its original file.
 
 Greek and Hebrew editions provide verse text without a critical apparatus. Hebrew source numbering is preserved and can differ from English numbering; source omissions remain unavailable. Use version buttons beyond version 10, or drag an edition earlier to give it a number shortcut. Hebrew verse bodies use automatic text direction.
 
