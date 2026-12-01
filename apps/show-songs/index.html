@@ -1001,11 +1001,11 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
           });
         }
 
-        function openHymnSearch() {
+        function openHymnSearch(query) {
           if (helpOpen) hideHelp();
           if (!searchOpen) {
             searchOpen = true;
-            searchInput.value = "";
+            searchInput.value = typeof query === "string" ? query : "";
             updateHymnSearch();
             searchDialog.showModal();
           }
@@ -5693,7 +5693,7 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
           var searchHelp = MOD + "+enter show / hide song search" + d + MOD + "+h custom theme" + d + MOD + "+i choose a background image";
           var editHelp = MOD + "+backspace or " + MOD + "+delete clear" + d + MOD + "+c copy";
           var historyHelp = MOD + "+z undo" + d + MOD + "+shift+z or " + MOD + "+y redo";
-          var displayHelp = MOD + "+- smaller" + d + MOD + "+= or " + MOD + "++ bigger" + d + MOD + "+f fill" + d + "alt+w wrap";
+          var displayHelp = MOD + "+- smaller" + d + MOD + "+= or " + MOD + "++ bigger" + d + "alt+w wrap";
           var homeHelp = MOD + "+&larr; back to ACS Web Apps";
           var lines = presenting
             ? [
@@ -5704,7 +5704,7 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
                 "s next stanza or part" + d + "shift+s previous stanza or part" + d + "p toggle split slides",
                 "k / &larr; / &uarr; / page up previous slide" + d + "j / &rarr; / &darr; / page down next slide",
                 "h / home first slide" + d + "shift+h / end last slide",
-                "- smaller" + d + "= or + bigger" + d + "0 fit lyrics" + d + "f cycle lyrics font" + d + "shift+f toggle full screen",
+                "- smaller" + d + "= or + bigger" + d + "f or 0 fill screen" + d + "cmd/ctrl+f cycle lyrics font" + d + "shift+f toggle full screen",
                 "l open language list" + d + "shift+l next language" + d + "g guitar chords and capo" + d + "r repeat choruses in full song",
                 "in the language list, arrows or j/k browse, enter selects, l or esc closes",
                 "t next lyrics version (when available)",
@@ -5722,7 +5722,7 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
                 searchHelp,
                 editHelp,
                 historyHelp,
-                displayHelp,
+                displayHelp + d + "use the Fill button to fill the screen",
                 MOD + "+\\ switch to number mode" + d + homeHelp,
                 "esc hides controls, exits full screen, or returns to number mode",
               ]
@@ -5736,7 +5736,7 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
                 historyHelp,
                 "- smaller" + d + "= or + bigger" + d + "other language numbers resize in the opposite direction",
                 displayHelp,
-                "f cycle number / title font" + d + "shift+f toggle full screen" + d + "w wrap" + d + "h cycle theme" + d + "m toggle controls",
+                "f fill screen" + d + "cmd/ctrl+f cycle number / title font" + d + "shift+f toggle full screen" + d + "w wrap" + d + "h cycle theme" + d + "m toggle controls",
                 "t or " + MOD + "+\\ switch to text mode" + d + homeHelp,
                 "l toggle all languages" + d + "select main language with b (Burmese), k (Korean), c (Chinese), s (Spanish 2nd), or r (Russian)",
                 "input uses the main language's numbers" + d + "in Chinese mode, s starts a supplementary number",
@@ -6219,9 +6219,21 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
             return;
           }
 
+          var fontModifier = e.metaKey || e.ctrlKey;
+          if (!helpOpen && (presenting || !textMode) && e.key.toLowerCase() === "f" &&
+              !e.altKey && !e.isComposing && !(fontModifier && e.shiftKey)) {
+            preventShortcutDefault(e);
+            if (e.repeat) return;
+            if (fontModifier) {
+              if (presenting) cyclePresentationFont(); else cycleDisplayFont();
+            } else if (e.shiftKey) toggleFullscreen();
+            else ACTIONS.fill();
+            return;
+          }
+
           if (presenting) {
             if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-            if (e.target === presentationVersion && !/^[0-9bBcCsSnNlLfFgGrRtTjJmMoOeEpP ?/=+_-]$/.test(e.key) && e.key !== "Tab" && e.key !== "Enter") return;
+            if (e.target === presentationVersion && !/^[0-9bBcCsSnNlLgGrRtTjJmMoOeEpP ?/=+_-]$/.test(e.key) && e.key !== "Tab" && e.key !== "Enter") return;
             if (e.key === "Tab") {
               preventShortcutDefault(e);
               if (!e.repeat) togglePresentationSidebar();
@@ -6230,8 +6242,6 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
             e.preventDefault();
             if (e.key === "?" || e.key === "/") showHelp();
             else if (e.key === " ") { if (!e.repeat) endPresentation(); }
-            else if ((e.key === "f" || e.key === "F") && e.shiftKey && !e.repeat) toggleFullscreen();
-            else if ((e.key === "f" || e.key === "F") && !e.shiftKey && !e.repeat) cyclePresentationFont();
             else if (e.key === "0") resetPresentationSize();
             else if (e.key === "-" || e.key === "_") adjustPresentationSize(false);
             else if (e.key === "=" || e.key === "+") adjustPresentationSize(true);
@@ -6280,9 +6290,6 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
               copyValue();
             } else if (k === "ArrowLeft" && (e.metaKey || e.ctrlKey)) {
               goBackacswebapps();
-            } else if (k === "f" || k === "F") {
-              resetSize();
-              draw();
             } else if (k === "\\" || c === "Backslash") {
               setMode(!textMode);
             } else {
@@ -6396,12 +6403,6 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
           } else if (e.key === "-" || e.key === "_" || e.key === "+" || e.key === "=") {
             preventShortcutDefault(e);
             adjustSize(e.key === "+" || e.key === "=");
-          } else if (e.key === "f" || e.key === "F") {
-            preventShortcutDefault(e);
-            if (!e.repeat) {
-              if (e.shiftKey) toggleFullscreen();
-              else cycleDisplayFont();
-            }
           } else if (e.key === "Backspace") {
             e.preventDefault();
             arrowFresh = false;
@@ -6510,6 +6511,27 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
         });
 
         restoreSettings();
+
+        var linkedSong = (new URLSearchParams(location.hash.slice(1)).get("song") ||
+          new URLSearchParams(location.search).get("song") || "").trim();
+        if (linkedSong) {
+          var hymnNumber = /^\d+$/.test(linkedSong) ? String(Number(linkedSong)) : "";
+          var linkedMatch = hymnNumber ? null : findHymns(linkedSong)[0];
+          if ((hymnNumber && hymnData[hymnNumber]) || (linkedMatch && linkedMatch.number && hymnData[linkedMatch.number])) {
+            if (mainLanguage) {
+              mainLanguage = "";
+              engOn = false;
+            }
+            if (textMode) setMode(false);
+            setValue(hymnNumber || linkedMatch.number, true);
+            updateHint();
+            syncPad();
+          } else if (linkedMatch) {
+            chooseSearchHymn(linkedMatch);
+          } else {
+            openHymnSearch(linkedSong);
+          }
+        }
 
         var libraryStatus = document.getElementById("songbase-status");
         function showLibraryStatus(message) {
@@ -6634,7 +6656,7 @@ if (!document.documentElement.hasAttribute("data-audience")) (function () {
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="big-text-v180">
+<script id="acswebapps-updater" data-version="big-text-v183">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

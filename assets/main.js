@@ -456,6 +456,9 @@
     groupParents.set(app.id, parent.id);
   });
   const pinnedKey = "acswebapps-pinned-apps";
+  const offlineToggle = document.getElementById("offline-first");
+  let offlineFirst = false;
+  let offlineApps = new Set();
   const pinnedApps = new Set();
   try {
     const saved = JSON.parse(localStorage.getItem(pinnedKey));
@@ -490,19 +493,44 @@
     };
   }
 
+  function localAppFolder(url) {
+    const appPath = url.pathname.slice(appsPath.length);
+    if (url.origin === location.origin && url.pathname.startsWith(appsPath) &&
+        /^[^/]+(?:\/(?:index\.html)?)?$/.test(appPath)) {
+      return appsPath + appPath.split("/")[0] + "/";
+    }
+  }
+
+  async function refreshOfflineApps() {
+    if (!offlineFirst) return;
+    const available = await Promise.all(apps.map(async (app) => {
+      if (app.status === "soon") return;
+      const url = new URL(app.url || "apps/" + app.id + "/", location.href);
+      const folder = localAppFolder(url);
+      if (!folder) return;
+      try {
+        const scope = new URL(folder, url.origin).href;
+        const registration = await navigator.serviceWorker.getRegistration(scope);
+        if (registration?.active && registration.scope === scope &&
+            (await caches.match(new URL("index.html", scope).href))?.ok) return app.id;
+      } catch (error) {}
+    }));
+    const next = new Set(available.filter(Boolean));
+    const changed = next.size !== offlineApps.size || [...next].some((id) => !offlineApps.has(id));
+    offlineApps = next;
+    if (offlineFirst && changed) renderApps();
+  }
+
   function appLink(app, className) {
     const link = el("a", className);
-    link.href = app.url || "apps/" + app.id + "/";
+    const url = new URL(app.url || "apps/" + app.id + "/", location.href);
     link.target = "_blank";
     link.rel = "noopener";
-    const url = new URL(link.href);
-    const appPath = url.pathname.slice(appsPath.length);
-    if (installedDirectory && url.origin === location.origin && url.pathname.startsWith(appsPath) &&
-        /^[^/]+(?:\/(?:index\.html)?)?$/.test(appPath)) {
-      // Use the directory URL even for registry entries without a trailing slash.
-      const folder = appsPath + appPath.split("/")[0] + "/";
-      if (!appPath.endsWith("/index.html")) url.pathname = folder;
-      link.href = url.href;
+    const folder = localAppFolder(url);
+    // A URL without the trailing slash would need a server redirect when offline.
+    if (folder && !url.pathname.endsWith("/index.html")) url.pathname = folder;
+    link.href = url.href;
+    if (installedDirectory && folder) {
       link.target = "_self";
       link.addEventListener("click", (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
@@ -524,6 +552,7 @@
     optionsList.replaceChildren(...[app, ...alternatives].map((option) => {
       const link = appLink(option, "app-option");
       link.append(el("strong", null, option.name), el("span", null, option.description));
+      if (offlineFirst && offlineApps.has(option.id)) link.append(el("span", null, "Opens offline"));
       link.addEventListener("click", () => optionsDialog.close());
       return link;
     }));
@@ -562,6 +591,7 @@
     node.appendChild(el(alternatives ? "span" : "p", "card-description", app.description || ""));
 
     const meta = el("span", "card-tags");
+    if (offlineFirst && opensOffline(app)) meta.appendChild(el("span", "mini-tag", "Opens offline"));
     (app.tags || []).forEach((tag) => meta.appendChild(el("span", "mini-tag", tag)));
     node.appendChild(meta);
 
@@ -595,11 +625,16 @@
     return item;
   }
 
+  function opensOffline(app) {
+    return offlineApps.has(app.id) || (groupedApps.get(app.id) || []).some((option) => offlineApps.has(option.id));
+  }
+
   function renderApps() {
     const query = minimal ? "" : search.value.trim().toLowerCase();
     const hideBetaTag = !minimal && activeTags.includes("Hide Beta");
     const categoryTags = minimal ? [] : activeTags.filter((tag) => tag !== "Hide Beta");
     const orderedApps = sortedApps.slice().sort((a, b) =>
+      (offlineFirst ? Number(opensOffline(b)) - Number(opensOffline(a)) : 0) ||
       Number(pinnedApps.has(b.id)) - Number(pinnedApps.has(a.id))
     );
     grid.innerHTML = "";
@@ -620,6 +655,17 @@
   }
 
   search.addEventListener("input", renderApps);
+  if (navigator.serviceWorker && window.caches) {
+    offlineToggle.hidden = false;
+    offlineToggle.addEventListener("click", () => {
+      offlineFirst = !offlineFirst;
+      offlineToggle.setAttribute("aria-pressed", String(offlineFirst));
+      renderApps();
+      refreshOfflineApps();
+    });
+    window.addEventListener("focus", refreshOfflineApps);
+    window.addEventListener("pageshow", refreshOfflineApps);
+  }
   renderTags();
   renderApps();
 })();

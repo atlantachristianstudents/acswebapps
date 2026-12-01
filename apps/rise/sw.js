@@ -1,4 +1,4 @@
-var VERSION = "rise-v103";
+var VERSION = "rise-v104";
 var FILES = [
   "./",
   "index.html",

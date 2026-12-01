@@ -128,7 +128,11 @@
   #present .ptext { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   #present.top .ptext { align-items: flex-start; }   /* slides with several steps: text starts at the top, so earlier steps stay put */
   #present #pinner { width: 100%; line-height: 1.35; text-align: left; }
-  #present.scrolling .ptext { align-items: flex-start; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; }
+  #present.scrolling { padding-inline: 0; }
+  #present.scrolling .ptext {
+    box-sizing: border-box; padding-inline: 5vmin;
+    align-items: flex-start; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable;
+  }
   #present.scrolling .scrollverse { margin: 0 0 .45em; }
   #present.scrolling .scrollref { font-weight: 700; color: var(--accent); margin-right: .4em; }
   /* slides with several passages: each reference runs inline on the first line of its passage */
@@ -153,6 +157,13 @@
   code { font: .9em ui-monospace, Menlo, Consolas, monospace; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
   input[type=text] { font-size: 16px; }
   #scope { margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 8px 12px; font-size: .9rem; }
+  #translationSettings { border-bottom: 1px solid var(--border); padding: 6px 0 10px; margin-bottom: 10px; }
+  #translationSettings button:disabled { opacity: .5; cursor: default; }
+  #translationSettings summary { cursor: pointer; font-weight: 700; }
+  .editionGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 4px 12px; }
+  .editionGrid label { display: flex; align-items: center; gap: .5rem; min-height: 40px; cursor: pointer; }
+  .editionGrid input { accent-color: var(--accent); }
+  .editionGrid small { display: block; color: var(--muted); }
   .scopetitle { color: var(--muted); font-weight: 700; }
   #scopeBtn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 12px; }
   #scopeBtn.active, #scopeBtn[aria-expanded="true"] { background: var(--accent); color: var(--on-accent, var(--bg)); }
@@ -250,6 +261,13 @@
   }
   /* ---- external display: the phone becomes the control panel ---- */
   body.extp #present { visibility: hidden; pointer-events: none; }
+  body.extp #present.scrolling {
+    width: var(--audience-width); height: var(--audience-height);
+    padding-block: calc(4 * var(--audience-vmin));
+  }
+  body.extp #present.scrolling .ptext { padding-inline: calc(5 * var(--audience-vmin)); }
+  #cSlideNav small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #ctl .cb:disabled { opacity: .45; cursor: default; }
   #ctl { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; height: 100vh; height: 100dvh;
          background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   #ctl .cbar { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); background: var(--surface);
@@ -263,6 +281,7 @@
   #ctl .cprev { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #000; flex: none; }
   #ctl .cprev iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: var(--bg); }
   #ctl .cshield { position: absolute; inset: 0; z-index: 2; touch-action: pan-y; }
+  body.extp:has(#present.scrolling) #cShield { touch-action: none; }
   #ctl .cinfo { width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   #ctl .cref { font-family: var(--ff, Georgia, serif); font-weight: 700; color: var(--accent); font-size: 1.15rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #ctl .ccount { color: var(--muted); font-size: .85rem; white-space: nowrap; }
@@ -391,7 +410,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 
     <button type="button" class="ghost" id="gotoBtn" title="Browse by book, chapter or verse" aria-label="Browse by book, chapter or verse" aria-expanded="false" aria-controls="goto"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg></button>
     <input type="text" id="q" placeholder="Reference or words (Gen. 1:1)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
-    <button type="button" class="ghost" id="scopeBtn" title="Word-search scope: All books" aria-label="Word-search scope" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
+    <button type="button" class="ghost" id="scopeBtn" title="Word-search scope: All books" aria-label="Settings" aria-controls="scope" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
     <button type="button" id="helpBtn" title="How to use this page" aria-label="How to use this page">?</button>
   </form>
   <div id="goto" hidden="">
@@ -400,6 +419,16 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     <p class="gnote" id="gNote"></p>
   </div>
   <div id="scope" hidden="">
+    <details id="translationSettings" hidden>
+      <summary>Translations</summary>
+      <p class="scopehint">Check an edition to show it. Uncheck to hide it for this session. Downloads run in the background.</p>
+      <div id="builtInEditions" class="editionGrid" role="group" aria-label="Built-in editions"></div>
+      <div class="chips"><button type="button" id="showAllEditions">Show all</button><button type="button" id="hideAllEditions" disabled>Hide all</button><button type="button" id="retryExtraVersions" hidden>Retry failed downloads</button></div>
+      <div class="bkh">Saved text</div>
+      <div id="localEditions" class="chips"></div>
+      <div class="chips"><button type="button" id="importEdition">Import text files…</button></div>
+      <p class="scopehint" id="importEditionStatus" role="status" hidden></p>
+    </details>
     <div class="scopetitle" id="scopeSum">Word-search scope: All books</div>
     <div class="chips" id="scopeQuick"></div>
     <div class="chips" id="scopeSections"></div>
@@ -479,7 +508,15 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
         <div class="chead">Version</div>
         <div class="cchips" id="cVers" role="group" aria-label="Bible translation"></div>
       </div>
-      <div class="crow r2">
+      <div class="crow r2" id="cSlideNav" hidden>
+        <button type="button" class="cb pri" data-x="slidePrev">Previous slide<small></small></button>
+        <button type="button" class="cb pri" data-x="slideNext">Next slide<small></small></button>
+      </div>
+      <div class="crow r2" id="cRowScroll" hidden="">
+        <button type="button" class="cb" data-x="sup" aria-label="Scroll the display up">↑<small>Scroll up</small></button>
+        <button type="button" class="cb" data-x="sdown" aria-label="Scroll the display down">↓<small>Scroll down</small></button>
+      </div>
+      <div class="crow r2" id="cRowNav">
         <button type="button" class="cb pri" data-x="prev" aria-label="Previous verse">‹<small>Previous</small></button>
         <button type="button" class="cb pri" data-x="next" aria-label="Next verse">›<small>Next</small></button>
       </div>
@@ -495,10 +532,6 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       <div class="crow r2" id="cRowEnds">
         <button type="button" class="cb" data-x="first">⏮<small>First</small></button>
         <button type="button" class="cb" data-x="last">⏭<small>Last</small></button>
-      </div>
-      <div class="crow r2" id="cRowScroll" hidden="">
-        <button type="button" class="cb" data-x="sup" aria-label="Scroll the display up">↑<small>Scroll up</small></button>
-        <button type="button" class="cb" data-x="sdown" aria-label="Scroll the display down">↓<small>Scroll down</small></button>
       </div>
       <div>
         <div class="chead">Display</div>
@@ -570,6 +603,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     <li>Put the word in quotes to force a word search, e.g. <code>"mark"</code> or <code>"job"</code>, since those are also book names</li>
   </ul>
 
+  <p>Under the <strong>settings cog</strong>, open <strong>Translations</strong> and check the editions you want. Uncheck an edition to hide it. Check it again to bring it back.</p>
   <p>Click the <strong>cog icon</strong> beside the <strong>?</strong> button (or press <kbd>\</kbd>) to open the word-search scope panel and limit word searches to the Old Testament, the New Testament, a section (Law, Gospels, …) or any books you tick. Click a section again to remove it. Inside the panel, move with the arrow keys or <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd>, and press <kbd>Space</kbd> or <kbd>Enter</kbd> to choose. Press <kbd>D</kbd> in the panel to reset the theme to Auto and both colors to default (again to undo), and <kbd>A</kbd> to choose All books (again to undo). References are never limited by the scope. The panel also has a <strong>Font style</strong> row to change the typeface and a <strong>Theme</strong> row (Auto, Light, Dark, Black on white, White on black) and <strong>Colors</strong> rows to pick a primary and a secondary color from a palette; and an <strong>Images</strong> row for your logo and a background picture for presentations. Your choices are remembered.</p>
 
   <h3>Keys that are easy to remember</h3>
@@ -647,13 +681,13 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   <p>Tap verses to select or deselect them. A bar at the bottom lets you <strong>Copy</strong> (the selected verses, or all listed if none are selected), <strong>Present</strong>, and <strong>Select all</strong> / <strong>Clear</strong>. In presentation mode, swipe left or right (or use the buttons) to change verse, <strong>A−</strong> / <strong>A+</strong> to resize, <strong>Fill</strong> to fill the screen, and <strong>×</strong> to exit.</p>
 
   <h3>External display</h3>
-  <p>Press <strong>Present</strong> with a display connected (a Chromecast or TV, a screen the browser can see, or a display window opened with <strong>Display…</strong>) and the verses fill that screen while this device becomes the control panel: a live preview, previous / next, the verse before or after in the Bible (and add it to the screen), text size, blank, pronunciation with underline / highlight / hide, version buttons, compare, slides and copy. Swipe the preview to change verse. The × button returns to the search while the display keeps showing the last verse; <strong>Clear display</strong> empties it. Choose <strong>This screen</strong> under Presenting in the cog panel to always fill the device’s own screen. A web page cannot drive a wired display on an iPhone (it only mirrors), but an iPad with an external display set up works through the display window.</p>
+  <p>Press <strong>Present</strong> with a display connected (a Chromecast or TV, a screen the browser can see, or a display window opened with <strong>Display…</strong>) and the verses fill that screen while this device becomes the control panel: a live preview, previous / next, the verse before or after in the Bible (and add it to the screen), text size, blank, pronunciation with underline / highlight / hide, version buttons, compare, slides and copy. In Scroll Present, use Scroll up or Scroll down, or scroll over the preview. For grouped slides, use Previous slide and Next slide. Swipe across the preview to navigate. The × button returns to the search while the display keeps showing the last verse; <strong>Clear display</strong> empties it. Choose <strong>This screen</strong> under Presenting in the cog panel to always fill the device’s own screen. A web page cannot drive a wired display on an iPhone (it only mirrors), but an iPad with an external display set up works through the display window.</p>
 
   <h3>Mouse</h3>
   <p>Click a verse to select it, <kbd>Shift</kbd>+click to select a range, <kbd>Ctrl/Cmd</kbd>+click to add or remove one, double-click to present.</p>
 
   <h3>Versions</h3>
-  <p>Drag translation buttons or side-by-side rows to reorder translations and their number shortcuts. Removing a translation asks for confirmation. Choose several text files at once, or use <strong>Add version</strong> later; each becomes a numbered version. Press <kbd>1</kbd>–<kbd>9</kbd> (or <kbd>0</kbd> for the tenth version) while on a verse or in presentation mode to switch version, or click a version button at the top (touch: the <strong>Ver</strong> button in presentation mode). When a lookup returns a single verse, it is shown in the current version on top with the other versions listed below it. Otherwise the same verses stay on screen, with their selection, in the new version. Digits typed in the text box still type normally. Word searches run in the version you’re viewing.</p>
+  <p>Drag translation buttons or side-by-side rows to reorder translations and their number shortcuts. Choose <strong>Manage translations</strong> to add or hide built-in editions. Use <strong>Import text files…</strong> to choose one or more local files; each becomes a numbered version. Press <kbd>1</kbd>–<kbd>9</kbd> (or <kbd>0</kbd> for the tenth version) while on a verse or in presentation mode to switch version, or click a version button at the top (touch: the <strong>Ver</strong> button in presentation mode). When a lookup returns a single verse, it is shown in the current version on top with the other versions listed below it. Otherwise the same verses stay on screen, with their selection, in the new version. Digits typed in the text box still type normally. Word searches run in the version you’re viewing.</p>
 
   <p>Greek SBLGNT and THGNT (New Testament), followed by Hebrew Leningrad Codex and Aleppo Codex (Old Testament), also load for this session. Hebrew editions retain their source chapter and verse numbering, which can differ from English editions; missing verses appear as unavailable. These are verse texts without a critical apparatus. Use the version buttons for versions beyond the tenth, or drag them earlier to assign a number shortcut.</p>
 
@@ -667,12 +701,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 
 <!--EMBED-->
 <script>
-// Scripture loader, matching Logostype's scripture-text.js: downloads the text from
-// the configured API, caches it in IndexedDB with a localStorage backup, and refreshes
-// the cache after 15 days. First use and cache refresh need an internet connection; a
-// fresh cached copy works offline. Unlike Logostype, the raw text is returned with the
-// reference prefixes kept ("Gen. 1:1 In the beginning...") because Show Words parses the
-// references itself.
+// Keep the shared Scripture text and its reference prefixes for offline lookup.
 (function () {
   "use strict";
 
@@ -727,37 +756,32 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     });
   }
 
-  window.loadScriptureText = function (forceRefresh) {
-    var text = null;
-    var lastFetch = 0;
-
-    try { lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0; } catch (e) { /* ignore */ }
-    var cacheExpired = !lastFetch || Date.now() - lastFetch > FIFTEEN_DAYS;
-
-    var useCache = !forceRefresh && !cacheExpired;
-
-    var stored = useCache ? idbGet(CACHE_KEY).catch(function () { return null; }) : Promise.resolve(null);
-    return stored.then(function (fromIdb) {
-      if (typeof fromIdb === "string" && fromIdb.trim()) return fromIdb;
-      if (useCache) {
-        try {
-          var saved = localStorage.getItem(CACHE_KEY);
-          if (saved && saved.trim()) text = saved;
-        } catch (e) { /* ignore */ }
-      }
+  window.readCachedShowWordsScripture = function () {
+    return idbGet(CACHE_KEY).catch(function () { return null; }).then(function (text) {
       if (text) return text;
-      console.log("Show Words: downloading Scripture from", SRC_URL);
-      return download().then(function (fresh) {
-        text = fresh;
-        return idbPut(CACHE_KEY, text).catch(function () { /* ignore */ }).then(function () {
-          try {
-            localStorage.setItem(CACHE_KEY, text);
-            localStorage.setItem(FETCH_DATE_KEY, String(Date.now()));
-          } catch (e) { /* ignore */ }
-          return text;
-        });
-      });
+      try { return localStorage.getItem(CACHE_KEY); } catch (e) { return null; }
     });
+  };
+
+  var scriptureRefresh;
+  window.refreshShowWordsScripture = function (force) {
+    var lastFetch = 0;
+    try { lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0; } catch (e) {}
+    if (!force && Date.now() - lastFetch < FIFTEEN_DAYS) return Promise.resolve(null);
+    if (!force && navigator.onLine === false) return Promise.resolve(null);
+    if (scriptureRefresh) return scriptureRefresh;
+    scriptureRefresh = download().then(function (text) {
+      // The shared source separates verses with blank lines.
+      var lines = text.split(/\r?\n/).filter(function (line) { return line.trim(); });
+      if (lines.length !== 31103 || !lines.every(function (line) {
+        return /^(?:[1-3]\s*)?[A-Za-z][A-Za-z .-]*?\s*\d+:\d+\s+\S/.test(line);
+      })) throw new Error("The Recovery Version source has changed.");
+      return idbPut(CACHE_KEY, text).catch(function () {}).then(function () {
+        try { localStorage.setItem(FETCH_DATE_KEY, String(Date.now())); } catch (e) {}
+        return text;
+      });
+    }).finally(function () { scriptureRefresh = null; });
+    return scriptureRefresh;
   };
 })();
 </script>
@@ -768,6 +792,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function isCoarse() { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }
   var SRC = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;  // pristine copy, for export
   var pron = { on: false, words: [], idx: 0, host: null, saved: "", verse: null };   // pronunciation mode
+  var linkedReference = "";
   var versions = [], cur = 0, embeddedMode = false;   // loaded text files ("versions"); cur = active one
 
   var BOOKS = [
@@ -906,7 +931,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function setDecap(on) {
     decapOn = on;
     try { localStorage.setItem("lsm_decap", on ? "1" : "0"); } catch (err) {}
-    versions.forEach(function (v) {
+    versions.concat(hiddenVersions).forEach(function (v) {
       v.flat.forEach(function (e) { if (e.lowText !== undefined) e.text = on ? e.lowText : e.capText; });
     });
     refreshVersionView();
@@ -1057,7 +1082,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     scopeBoxes.forEach(function (c) { c.checked = !!scopeSel[c.value]; });
     $("scopeSum").textContent = "Word-search scope: " + scopeLabel();
     $("scopeBtn").classList.toggle("active", scopeCount > 0);
-    $("scopeBtn").title = "Word-search scope: " + scopeLabel();
+    $("scopeBtn").title = "Settings · Word-search scope: " + scopeLabel();
     try { localStorage.setItem("lsm_scope", JSON.stringify(Object.keys(scopeSel).map(Number))); } catch (e) {}
   }
   function scopeChanged() {
@@ -2094,7 +2119,8 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     if (!arrow && k !== "Home" && k !== "End" && !(k === "Enter" && t.type === "checkbox")) return;
     e.preventDefault(); e.stopPropagation();
     if (k === "Enter") { t.click(); return; }
-    var list = Array.prototype.slice.call($("scope").querySelectorAll("button, input[type=checkbox], input[type=color]"));
+    var list = Array.prototype.slice.call($("scope").querySelectorAll("summary, button, input[type=checkbox], input[type=color]"))
+      .filter(function (el) { return !el.disabled && el.getClientRects().length; });
     var i = list.indexOf(t), target = null;
     if (i < 0) { target = list[0]; }
     else if (k === "Home") target = list[0];
@@ -2550,14 +2576,14 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   // ---- versions ----
   function activate(i) {
     var v = versions[i];
-    if (!v) return;
+    if (!v) { cur = 0; data = {}; labels = {}; noChap = {}; flat = []; count = 0; return; }
     cur = i; data = v.data; labels = v.labels; noChap = v.noChap; flat = v.flat; count = v.count;
   }
-  function addVersion(text, name, temporary) {
+  function addVersion(text, name, temporary, hidden) {
     var prev = versions.length ? cur : 0;
     var n = parseText(text);   // parseText writes the globals; capture them, then restore the active version
     if (!n) { if (versions.length) activate(prev); return 0; }
-    versions.push({ name: name, temporary: !!temporary, greek: isGreekText(text), text: text, data: data, labels: labels, noChap: noChap, flat: flat, count: count });
+    (hidden ? hiddenVersions : versions).push({ name: name, temporary: !!temporary, greek: isGreekText(text), text: text, data: data, labels: labels, noChap: noChap, flat: flat, count: count });
     activate(versions.length === 1 ? 0 : prev);
     return n;
   }
@@ -2576,7 +2602,9 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     ["Leningrad Codex", "HebrewLeningradCodex", 23319, 1, 39, 930, 1],
     ["Aleppo Codex", "HebrewAleppoCodex", 22995, 1, 39, 929, 0]
   ];
-  var tempGeneration = 0, tempMessage = "", tempLoading = false;
+  var hiddenVersions = [], selectedEditions = new Set();
+  var editionStatus = new Map(), editionControls = new Map(), localControls = new Map();
+  var tempGeneration = 0, tempLoading = false;
   var BEBLIA_SOURCE = "https://raw.githubusercontent.com/Beblia/Holy-Bible-XML-Format/61622da8959f66266a977e50effd9534e9093384/";
 
   function parseBeblia(xml, spec) {
@@ -2612,38 +2640,45 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     return lines.join("\n");
   }
 
-  function loadTemporaryVersions() {
-    if (embeddedMode || tempLoading) return Promise.resolve();
-    var generation = tempGeneration, failed = [];
+  async function loadTemporaryVersions() {
+    if (embeddedMode || tempLoading) return;
+    var generation = tempGeneration;
     tempLoading = true;
-    var chain = Promise.resolve();
-    TEMP_TRANSLATIONS.forEach(function (spec) {
-      chain = chain.then(function () {
-        if (generation !== tempGeneration || versions.some(function (v) { return v.name.replace(/\.[^.]+$/, "") === spec[0]; })) return;
-        tempMessage = "Loading " + spec[0] + " for this session…";
-        renderInfo();
+    try {
+      while (generation === tempGeneration) {
+        var queued = TEMP_TRANSLATIONS.filter(function (spec) { return !editionStatus.has(spec[0]); });
+        if (!queued.length) break;
+        var spec = queued.find(function (item) { return selectedEditions.has(item[0]); }) || queued[0];
+        var name = spec[0];
+        editionStatus.set(name, "Loading…");
+        renderTranslationSettings();
         var controller = new AbortController();
         var timeout = setTimeout(function () { controller.abort(); }, 30000);
-        return fetch(BEBLIA_SOURCE + spec[1] + "Bible.xml", { cache: "no-store", signal: controller.signal })
-          .then(function (response) {
-            if (!response.ok) throw new Error("HTTP " + response.status);
-            return response.text();
-          })
-          .then(function (xml) {
-            if (generation !== tempGeneration) return;
-            var text = parseBeblia(xml, spec);
-            loadVersions([{ name: spec[0] + ".txt", text: text }], false, false, true);
-          })
-          .catch(function (err) { failed.push(spec[0]); console.warn("Could not load " + spec[0] + ":", err); })
-          .then(function () { clearTimeout(timeout); });
-      });
-    });
-    return chain.then(function () {
-      tempLoading = false;
-      if (generation !== tempGeneration) return;
-      tempMessage = failed.length ? "Could not load " + failed.join(", ") + ". Connect to the internet and retry." : "";
-      renderInfo();
-    });
+        try {
+          var response = await fetch(BEBLIA_SOURCE + spec[1] + "Bible.xml", { cache: "no-store", signal: controller.signal });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var xml = await response.text();
+          if (generation !== tempGeneration) return;
+          var text = parseBeblia(xml, spec);
+          var visible = selectedEditions.has(name);
+          if (!addVersion(text, name + ".txt", true, !visible)) throw new Error("No verses recognized.");
+          editionStatus.set(name, "Ready");
+          if (visible) {
+            if (!versionsReordered) orderDefaultVersions();
+            refreshEditionViews();
+          }
+        } catch (err) {
+          if (generation !== tempGeneration) return;
+          editionStatus.set(name, "Download failed");
+          console.warn("Could not load " + name + ":", err);
+        } finally { clearTimeout(timeout); }
+      }
+    } finally {
+      if (generation === tempGeneration) {
+        tempLoading = false;
+        renderTranslationSettings();
+      }
+    }
   }
 
   function orderDefaultVersions() {
@@ -2879,25 +2914,31 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function removeVersion(i) {
     var version = versions[i];
     if (!version) return;
-    confirmTranslationRemoval('Remove translation "' + version.name.replace(/\.[^.]+$/, "") + '"?', function () {
+    if (version.temporary) {
+      selectedEditions.delete(version.name.slice(0, -4));
+      applyEditionSelection();
+      return;
+    }
+    confirmTranslationRemoval('Remove "' + version.name + '" from saved text? You can add it back until you close or reload this page.', function () {
       var index = versions.indexOf(version);
       if (index < 0) return;
-      versions.splice(index, 1);
-      if (!versions.length) { clearAll(); return; }
-      var n = index < cur ? cur - 1 : Math.min(cur, versions.length - 1);
-      activate(n);
-      saveVersions(); refreshVersionView(); renderInfo(); updateVersionUI();
+      var active = versions[cur];
+      hiddenVersions.push(versions.splice(index, 1)[0]);
+      activate(Math.max(0, versions.indexOf(active)));
+      saveVersions();
+      refreshEditionViews();
     });
   }
   function clearAll() {
-    tempGeneration++; tempMessage = "";
+    tempGeneration++; tempLoading = false;
+    editionStatus.forEach(function (state, name) { if (state === "Loading…") editionStatus.delete(name); });
+    selectedEditions.clear();
+    hiddenVersions = hiddenVersions.concat(versions);
     kv("readwrite", function (s) { return s.delete("versions"); }).catch(function () {});
     kv("readwrite", function (s) { return s.delete("bible"); }).catch(function () {});
-    chapSaved = null;
-    versions = []; cur = 0; data = {}; labels = {}; noChap = {}; flat = []; count = 0;
-    $("info").hidden = true; $("load").hidden = false;
-    $("results").innerHTML = ""; $("status").textContent = ""; $("status").className = "";
-    updateVersionUI();
+    versions = []; activate(0);
+    refreshEditionViews();
+    loadTemporaryVersions();
   }
 
   function renderInfo() {
@@ -2919,31 +2960,25 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       if (!embeddedMode) {
         var x = document.createElement("button");
         x.type = "button"; x.className = "vx"; x.textContent = "\u00d7";
-        x.title = "Remove this version"; x.setAttribute("aria-label", "Remove " + v.name);
+        x.title = v.temporary ? "Hide this version" : "Remove saved text"; x.setAttribute("aria-label", (v.temporary ? "Hide " : "Remove ") + v.name);
         x.onclick = function () { removeVersion(i); };
         g.appendChild(x);
       }
       info.appendChild(g);
     });
     if (embeddedMode) return;
-    if (tempMessage) {
-      var note = document.createElement("span");
-      note.setAttribute("role", "status"); note.textContent = " " + tempMessage;
-      info.appendChild(note);
-      if (!tempLoading) {
-        var retry = document.createElement("button");
-        retry.type = "button"; retry.className = "link"; retry.textContent = "Retry translations";
-        retry.onclick = loadTemporaryVersions; info.appendChild(retry);
-      }
-    }
     function link(label, fn) {
       info.appendChild(document.createTextNode(" \u00b7 "));
       var l = document.createElement("button");
       l.type = "button"; l.className = "link"; l.textContent = label; l.onclick = fn;
       info.appendChild(l);
     }
-    link("Add version", function () { $("addFile").click(); });
-    link("Remove all", function () { confirmTranslationRemoval("Remove all translations?", clearAll); });
+    link("Manage translations", function () {
+      if ($("scope").hidden) openScope();
+      $("translationSettings").open = true;
+      $("translationSettings").querySelector("summary").focus();
+    });
+    link("Remove all", function () { confirmTranslationRemoval("Remove all translations from this view and saved text? You can add them back in Translations until you reload.", clearAll); });
     link("Save a copy with the text built in", exportCopy);
   }
 
@@ -2959,32 +2994,35 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
 
-  function loadVersions(list, save, embedded, temporary) {
+  function loadVersions(list, save, embedded) {
     var added = 0, bad = [];
-    list.forEach(function (it) { if (addVersion(it.text, it.name, temporary)) added++; else bad.push(it.name); });
+    list.forEach(function (it) { if (addVersion(it.text, it.name, false)) added++; else bad.push(it.name); });
     var st = $("status");
     if (!versions.length) {
       st.textContent = "No verses recognized. Lines should look like: Gen. 1:1 In the beginning...";
       st.className = "error";
       return;
     }
-    if (temporary && !versionsReordered) orderDefaultVersions();
-    if (!temporary) {
-      st.textContent = bad.length ? "No verses recognized in: " + bad.join(", ") : "";
-      st.className = bad.length ? "error" : "";
-    }
+    st.textContent = bad.length ? "No verses recognized in: " + bad.join(", ") : "";
+    st.className = bad.length ? "error" : "";
     embeddedMode = !!embedded;
+    renderTranslationSettings();
     if (save && added) saveVersions();
     renderInfo(); updateVersionUI();
     if (versions.length > 1) {
       if (compareMode) renderSingle(cmp.bi, cmp.ch, cmp.v);
       else if (verses().length === 1) { var d0 = verses()[0]; renderSingle(+d0.dataset.bi, +d0.dataset.ch, +d0.dataset.v); }
     }
+    if (linkedReference) {
+      if ($("q").value === linkedReference) show(linkedReference);
+      linkedReference = "";
+    }
   }
 
   function readFiles(files) {
     var arr = Array.prototype.slice.call(files || []);
     if (!arr.length) return;
+    var generation = tempGeneration;
     Promise.all(arr.map(function (f) {
       return new Promise(function (res) {
         var r = new FileReader();
@@ -2992,7 +3030,36 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
         r.onerror = function () { res(null); };
         r.readAsText(f);
       });
-    })).then(function (list) { loadVersions(list.filter(Boolean), true, false); });
+    })).then(function (list) {
+      if (generation !== tempGeneration) return;
+      var added = [], shown = [], failed = [];
+      list.forEach(function (file, i) {
+        if (!file) { failed.push(arr[i].name); return; }
+        var same = function (v) { return !v.temporary && v.name === file.name && v.text === file.text; };
+        if (versions.some(same)) { shown.push(file.name); return; }
+        var removed = hiddenVersions.findIndex(same);
+        if (removed >= 0) {
+          versions.push(hiddenVersions.splice(removed, 1)[0]);
+          activate(cur);
+        } else if (!addVersion(file.text, file.name, false)) { failed.push(file.name); return; }
+        added.push(file);
+      });
+      if (added.length) {
+        saveVersions(); refreshEditionViews();
+        if (linkedReference) lookupFromUrl();
+        loadTemporaryVersions();
+      }
+      var messages = [];
+      if (added.length) messages.push("Added " + added.map(function (f) { return f.name; }).join(", ") + ".");
+      if (shown.length) messages.push("Already shown: " + shown.join(", ") + ".");
+      if (failed.length) messages.push("Could not import " + failed.join(", ") + ". Use a text file with one referenced verse per line.");
+      var message = messages.join(" ");
+      $("importEditionStatus").hidden = false;
+      $("importEditionStatus").textContent = message;
+      $("status").textContent = message;
+      $("status").className = failed.length ? "error" : "";
+      renderTranslationSettings();
+    });
   }
 
   $("file").onchange = function () { readFiles(this.files); this.value = ""; };
@@ -3420,7 +3487,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       slideFit = null;
       el.setAttribute("data-ref", $("pref").textContent);
       presMax = 160;
-      el.style.fontSize = (presSize === null ? Math.max(24, Math.min(48, window.innerWidth * .035)) : presSize) + "px";
+      el.style.fontSize = (presSize === null ? Math.max(24, Math.min(48, $("present").clientWidth * .035)) : presSize) + "px";
       return;
     }
     slideFit = null;
@@ -3445,7 +3512,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   }
   var presBeforeFill = null;   // the size in use before "f" filled the screen
   function resizePresent(dir) {
-    if (extPanel) { extSize(dir); return; }
+    if (extPanel && !scrollPresent) { extSize(dir); return; }
     presBeforeFill = null;
     var cur = parseFloat($("pinner").style.fontSize) || presMax, n;
     if (dir > 0) {
@@ -3500,7 +3567,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   }
   function firstVisibleScrollVerse(fullyVisible) {
     var box = $("ptext"), bounds = box.getBoundingClientRect();
-    var top = Math.max(0, bounds.top + box.clientTop), bottom = Math.min(window.innerHeight, top + box.clientHeight);
+    var top = Math.max(0, bounds.top + box.clientTop), bottom = extPanel ? top + box.clientHeight : Math.min(window.innerHeight, top + box.clientHeight);
     var rows = $("pinner").querySelectorAll(".scrollverse[data-pos], .pverse[data-pos]");
     for (var i = 0; i < rows.length; i++) {
       var rect = rows[i].getBoundingClientRect();
@@ -3628,6 +3695,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function closePresent(keepFullscreen) {
     if (!presenting) return;
     trackScrollPresCursor();
+    if (scrollPresent && ext.live) extPublish(false);
     pronOff();
     sbsClose(false);
     // the cursor follows the presentation: it lands on the verse last shown (or, if that one is not
@@ -4282,7 +4350,11 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
       var lab = document.createElement("div"); lab.className = "sbslabel"; lab.appendChild(n); lab.appendChild(r);
       card.appendChild(lab); card.appendChild(t); sbsGrid.appendChild(card);
     });
-    if (sbsEl) { sbsEl.scrollTop = 0; sbsApplySize(); }
+    if (sbsEl) {
+      var note = sbsEl.querySelector(".sbsnote");
+      if (note) note.hidden = versions.length > 1;
+      sbsEl.scrollTop = 0; sbsApplySize();
+    }
   }
   // the verse the comparison currently shows
   function sbsCoords() {
@@ -4351,7 +4423,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     el.appendChild(head); el.appendChild(grid);
     if (versions.length < 2) {
       var note = document.createElement("div"); note.className = "sbsnote";
-      note.textContent = "Only one version is loaded. Add more versions to compare them here.";
+      note.textContent = "Choose another edition under Settings → Translations to compare this verse.";
       el.appendChild(note);
     }
     (presenting ? $("present") : document.body).appendChild(el);   // true full screen only shows the presentation's own contents
@@ -4586,7 +4658,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     else if (k === "-" || k === "_") resizePresent(-1);
     else if (k === "F") toggleFullscreen();
     else if (k === "f") {   // fill the screen; pressing f again goes back to the size it had before
-      if (extPanel) extFillToggle();
+      if (extPanel && !scrollPresent) extFillToggle();
       else {
         if (presSize === null) { if (presBeforeFill) { setPresSize(presBeforeFill); presBeforeFill = null; } }
         else { presBeforeFill = presSize; setPresSize(null); }
@@ -4632,7 +4704,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   $("barPresent").addEventListener("click", function () {
     var all = verses(), first = 0;
     for (var k = 0; k < all.length; k++) if (all[k].classList.contains("sel")) { first = k; break; }
-    openPresent(first);
+    if (slideGroups && slideGroups.length) openSlides(first); else openPresent(first);
   });
 
   $("pctl").addEventListener("click", function (e) {
@@ -4666,7 +4738,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   }, { passive: true });
 
   // ---- external display: the verses go to another screen, this device becomes the control panel ----
-  // The fitted presentation is kept off screen while the panel is up. The scrolling view stays visible for the presenter.
+  // The presentation stays laid out behind the panel and supplies its preview and audience state.
   // Whatever it shows is copied to display.html: over the Presentation API (Cast, TVs, connected displays), or to a display
   // window on this device (BroadcastChannel). A small live preview of display.html sits at the top of the panel.
   var EXT_CH = "verselookup-display";
@@ -4805,7 +4877,11 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     if (m.t === "hello") {
       if (fromFrame || m.preview) { ext.frameOK = true; extPublishTo(); return; }
       ext.peers[m.id] = { t: Date.now(), w: m.w, h: m.h, receiver: !!m.receiver, fs: !!m.fs };
-      if (presenting && scrollPresent && !ext.live && !ext.scrollStarted) extEnter();
+      if (presenting && scrollPresent && !ext.live && !ext.scrollStarted && extWant()) {
+        var position = extScrollPosition();
+        extEnter();
+        restoreScrollPosition(position);
+      }
       extPublishTo(); extLayout(); extUi();
     } else if (m.t === "alive") {
       var known = !!ext.peers[m.id];
@@ -4966,7 +5042,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     ext.scrollStarted = false;
     if (!extWant()) { ext.live = false; return; }
     ext.live = true; ext.blank = false; ext.sent = "";
-    if (scrollPresent) { ext.scrollStarted = true; extQueue(); return; }
+    ext.scrollStarted = scrollPresent;
     extPanel = true;
     document.body.classList.add("extp");
     $("ctl").hidden = false;
@@ -4992,6 +5068,13 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     if (!extPanel) return;
     var f = $("cFrame"), box = $("cPrev"), pe = extPeers();
     var w = (pe.length && pe[0].w) || 1280, h = (pe.length && pe[0].h) || 720;
+    var p = $("present");
+    if (scrollPresent && (p.style.getPropertyValue("--audience-width") !== w + "px" || p.style.getPropertyValue("--audience-height") !== h + "px")) {
+      p.style.setProperty("--audience-width", w + "px");
+      p.style.setProperty("--audience-height", h + "px");
+      p.style.setProperty("--audience-vmin", Math.min(w, h) / 100 + "px");
+      fitPresent();
+    }
     var landscape = window.innerWidth > window.innerHeight && window.innerWidth >= 640;
     var maxW = Math.max(120, $("cLeft").clientWidth || window.innerWidth - 24), maxH = Math.max(100, window.innerHeight * (landscape ? 0.6 : 0.34));
     var s = Math.min(maxW / w, maxH / h);
@@ -5012,9 +5095,32 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     var ref = $("pref").textContent;
     $("cRef").textContent = ref || (slideMode ? "Slide " + (si + 1) : "");
     $("cCount").textContent = $("pcount").textContent;
-    $("cRowBible").hidden = slideMode && slides[si] && slides[si].runs.length !== 1;
+    var slideNav = slideMode && !inSbs;
+    $("cSlideNav").hidden = !slideNav;
+    if (slideNav) {
+      Array.prototype.forEach.call($("cSlideNav").children, function (button, i) {
+        var neighbor = slides[si + (i ? 1 : -1)];
+        button.disabled = !neighbor;
+        var preview = "";
+        if (neighbor) {
+          var firstRun = (neighbor.stages ? neighbor.stages[0] : neighbor.runs)[0];
+          var first = itemOf(firstRun[0]);
+          preview = first.ref + " · " + first.text;
+        }
+        button.querySelector("small").textContent = preview;
+      });
+    }
+    // Keep incremental reveals available on staged slides alongside whole-slide navigation.
+    var staged = slideNav && slides[si].stages;
+    $("cRowNav").hidden = slideNav && !staged;
+    ["prev", "next"].forEach(function (key, index) {
+      var button = $("cRowNav").querySelector('[data-x="' + key + '"]');
+      var label = (index ? "Next" : "Previous") + (staged ? " step" : " verse");
+      button.setAttribute("aria-label", label); button.querySelector("small").textContent = label;
+    });
+    $("cRowBible").hidden = (scrollPresent && !inSbs) || (slideMode && slides[si].runs.length !== 1);
     $("cRowBible").querySelectorAll('[data-x="eprev"],[data-x="enext"]').forEach(function (b) { b.hidden = inSbs; });
-    $("cRowEnds").hidden = inSbs; $("cRowScroll").hidden = !inSbs;
+    $("cRowEnds").hidden = inSbs; $("cRowScroll").hidden = !inSbs && !scrollPresent;
     $("cRowTools").querySelector('[data-x="pron"]').hidden = inSbs;
     $("cRowTools").querySelector('[data-x="copy"]').hidden = inSbs;
     $("cPronBtn").classList.toggle("on", pOn); $("cPronBtn").setAttribute("aria-pressed", pOn ? "true" : "false");
@@ -5063,12 +5169,17 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   // -- what the buttons do --
   function extSize(dir) {
     if (sbsEl) { sbsResize(dir); return; }
+    if (scrollPresent) { resizePresent(dir); return; }
     var s = ext.scale === null ? 1 : ext.scale;
     s = dir > 0 ? s * 1.12 : s / 1.12;
     ext.scale = s >= 0.995 ? null : Math.max(0.12, s);
     ext.beforeFill = null; extSaveScale(); extPublish(false); extUi();
   }
-  function extFill() { if (sbsEl) { sbsResize(0); return; } ext.beforeFill = null; ext.scale = null; extSaveScale(); extPublish(false); }
+  function extFill() {
+    if (sbsEl) { sbsResize(0); return; }
+    if (scrollPresent) { setPresSize(null); fitPresent(); extPublish(false); return; }
+    ext.beforeFill = null; ext.scale = null; extSaveScale(); extPublish(false);
+  }
   function extFillToggle() {   // the F key: fill the screen; again goes back to the size it had
     if (ext.scale === null) { if (ext.beforeFill) { ext.scale = ext.beforeFill; ext.beforeFill = null; } }
     else { ext.beforeFill = ext.scale; ext.scale = null; }
@@ -5078,14 +5189,25 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   function extDo(a) {
     var sb = !!sbsEl;
     switch (a) {
-      case "prev": if (sb) sbsSearched(-1); else stepSearched(-1); break;
-      case "next": if (sb) sbsSearched(1); else stepSearched(1); break;
+      case "slidePrev": goPresent(si - 1); break;
+      case "slideNext": goPresent(si + 1); break;
+      case "prev": case "next":
+        var dir = a === "next" ? 1 : -1;
+        if (sb) sbsSearched(dir);
+        else if (scrollPresent && !slideMode) {
+          var row = firstVisibleScrollVerse(false);
+          var target = row && (dir > 0 ? row.nextElementSibling : row.previousElementSibling);
+          if (target) $("ptext").scrollTop += target.getBoundingClientRect().top - $("ptext").getBoundingClientRect().top;
+        } else stepSearched(dir);
+        break;
       case "bprev": if (sb) sbsBible(-1); else stepBible(-1); break;
       case "bnext": if (sb) sbsBible(1); else stepBible(1); break;
       case "eprev": extendBible(-1); break;
       case "enext": extendBible(1); break;
-      case "first": goPresent(0); break;
-      case "last": goPresent(slideMode ? slides.length - 1 : presList().length - 1); break;
+      case "first": case "last":
+        if (scrollPresent && !slideMode) $("ptext").scrollTop = a === "first" ? 0 : $("ptext").scrollHeight;
+        else goPresent(a === "first" ? 0 : slideMode ? slides.length - 1 : presList().length - 1);
+        break;
       case "smaller": extSize(-1); break;
       case "larger": extSize(1); break;
       case "fill": extFill(); break;
@@ -5100,8 +5222,11 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
         markPresent(a === "mu" ? "u" : a === "my" ? "h" : "i"); break;
       case "sbs": sbsToggle(presVerse()); break;
       case "copy": copyPresent(false); extToast("Copied"); break;
-      case "sup": extPost({ t: "scroll", d: -0.8 }); break;
-      case "sdown": extPost({ t: "scroll", d: 0.8 }); break;
+      case "sup": case "sdown":
+        var distance = a === "sup" ? -0.8 : 0.8;
+        if (sb) extPost({ t: "scroll", d: distance });
+        else $("ptext").scrollTop += distance * $("ptext").clientHeight;
+        break;
       case "clear": extClear(); extToast("Display cleared"); break;
       case "local": extUseLocal(); break;
     }
@@ -5116,8 +5241,21 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     else if (b.id === "cConn") extOpenSheet();
     else if (b.id === "cClose") closePresent();
   });
-  var extTx = 0, extTy = 0;   // swipe the preview to change verse; a tap passes through to the word / cover under the finger
+  var extTx = 0, extTy = 0, previewScrollTop = 0;   // swipe the preview to change verse; a tap passes through to the word / cover under the finger
+  $("cShield").addEventListener("wheel", function (e) {
+    if (!scrollPresent || sbsEl || e.ctrlKey || !e.deltaY) return;
+    e.preventDefault();
+    var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? $("ptext").clientHeight : 1 / ext.pscale;
+    $("ptext").scrollTop += e.deltaY * unit;
+  }, { passive: false });
   $("cShield").addEventListener("touchstart", function (e) { if (e.touches.length === 1) { extTx = e.touches[0].clientX; extTy = e.touches[0].clientY; } }, { passive: true });
+  $("cShield").addEventListener("touchmove", function (e) {
+    if (!scrollPresent || sbsEl || e.touches.length !== 1) return;
+    var dy = e.touches[0].clientY - extTy, dx = e.touches[0].clientX - extTx;
+    if (Math.abs(dy) < 4 || Math.abs(dy) <= Math.abs(dx)) return;
+    e.preventDefault();
+    $("ptext").scrollTop = previewScrollTop - dy / ext.pscale;
+  }, { passive: false });
   $("cShield").addEventListener("touchend", function (e) {
     if (!e.changedTouches.length) return;
     var dx = e.changedTouches[0].clientX - extTx, dy = e.changedTouches[0].clientY - extTy;
@@ -5132,6 +5270,119 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
   });
 
   // -- settings in the cog panel --
+  TEMP_TRANSLATIONS.forEach(function (spec) {
+    var name = spec[0], label = document.createElement("label");
+    var check = document.createElement("input"), caption = document.createElement("span"), status = document.createElement("small");
+    check.type = "checkbox";
+    check.setAttribute("aria-label", name);
+    status.id = "editionStatus-" + spec[1];
+    check.setAttribute("aria-describedby", status.id);
+    check.onchange = function () {
+      if (check.checked) {
+        selectedEditions.add(name);
+        if (editionStatus.get(name) === "Download failed") editionStatus.delete(name);
+      } else selectedEditions.delete(name);
+      applyEditionSelection();
+      loadTemporaryVersions();
+    };
+    caption.textContent = name; caption.appendChild(status);
+    label.append(check, caption);
+    $("builtInEditions").appendChild(label);
+    editionControls.set(name, { check: check, status: status });
+  });
+
+  function renderTranslationSettings() {
+    $("translationSettings").hidden = embeddedMode;
+    editionControls.forEach(function (control, name) {
+      control.check.checked = selectedEditions.has(name);
+      control.status.textContent = editionStatus.get(name) || "Queued";
+    });
+    $("showAllEditions").disabled = selectedEditions.size === TEMP_TRANSLATIONS.length;
+    $("hideAllEditions").disabled = !selectedEditions.size;
+    $("retryExtraVersions").hidden = !Array.from(editionStatus.values()).includes("Download failed");
+    var local = versions.concat(hiddenVersions).filter(function (v) { return !v.temporary; });
+    localControls.forEach(function (button, version) {
+      if (!local.includes(version)) { button.remove(); localControls.delete(version); }
+    });
+    local.forEach(function (version) {
+      var button = localControls.get(version);
+      if (!button) {
+        button = document.createElement("button"); button.type = "button";
+        button.onclick = function () {
+          var i = versions.indexOf(version);
+          if (i >= 0) { removeVersion(i); return; }
+          hiddenVersions.splice(hiddenVersions.indexOf(version), 1);
+          versions.push(version);
+          activate(cur);
+          saveVersions();
+          refreshEditionViews();
+        };
+        $("localEditions").appendChild(button);
+        localControls.set(version, button);
+      }
+      button.textContent = (versions.includes(version) ? "Remove " : "Add back ") + version.name;
+    });
+  }
+
+  function refreshEditionViews() {
+    // A saved chapter snapshot contains rendered rows for the previous set of editions.
+    chapSaved = null;
+    var source = sbsSrc && sbsSrc.dataset;
+    if (versions.length) {
+      var rows = verses();
+      if (!compareMode && versions.length > 1 && rows.length === 1) {
+        var row = rows[0].dataset;
+        renderSingle(+row.bi, +row.ch, +row.v);
+      }
+      refreshVersionView();
+      renderInfo();
+      if (sbsEl && source) {
+        sbsSrc = verses().find(function (v) { return v.dataset.bi === source.bi && v.dataset.ch === source.ch && v.dataset.v === source.v; }) || sbsSrc;
+        sbsPrev = sbsSrc;
+        sbsRefresh();
+        if (presenting) extPublish(false);
+      }
+    } else {
+      if (sbsEl) sbsClose(false);
+      compareMode = false; cmp = null;
+      $("results").textContent = ""; $("status").textContent = "";
+      $("info").replaceChildren(); $("info").hidden = true; $("load").hidden = false;
+    }
+    updateVersionUI();
+    renderTranslationSettings();
+  }
+  function applyEditionSelection() {
+    var active = versions[cur];
+    var all = versions.concat(hiddenVersions);
+    var visible = all.filter(function (v) {
+      return v.temporary ? selectedEditions.has(v.name.slice(0, -4)) : versions.includes(v);
+    });
+    hiddenVersions = all.filter(function (v) { return !visible.includes(v); });
+    if (visible.length === versions.length && visible.every(function (v, i) { return versions[i] === v; })) {
+      renderTranslationSettings();
+      return;
+    }
+    versions = visible;
+    activate(Math.max(0, versions.indexOf(active)));
+    if (!versionsReordered) orderDefaultVersions();
+    refreshEditionViews();
+  }
+  $("hideAllEditions").onclick = function () {
+    selectedEditions.clear();
+    applyEditionSelection();
+  };
+  $("showAllEditions").onclick = function () {
+    TEMP_TRANSLATIONS.forEach(function (spec) { selectedEditions.add(spec[0]); });
+    applyEditionSelection();
+    loadTemporaryVersions();
+  };
+  $("retryExtraVersions").onclick = function () {
+    editionStatus.forEach(function (status, name) { if (status === "Download failed") editionStatus.delete(name); });
+    loadTemporaryVersions();
+    renderTranslationSettings();
+  };
+  $("importEdition").onclick = function () { $("addFile").click(); };
+
   var EXT_MODES = [["Auto", "auto"], ["This screen", "local"], ["External display", "ext"]], extModeBtns = [];
   EXT_MODES.forEach(function (m) {
     var b = document.createElement("button"); b.type = "button"; b.textContent = m[0]; b.dataset.m = m[1];
@@ -5754,7 +6005,10 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 
   $("results").addEventListener("dblclick", function (e) {
     var v = e.target.closest ? e.target.closest(".verse") : null;
-    if (v) openPresent(verses().indexOf(v));
+    if (v) {
+      var i = verses().indexOf(v);
+      if (slideGroups && slideGroups.length) openSlides(i); else openPresent(i);
+    }
   });
 
   // mouse: click selects, Shift+click extends, Ctrl/Cmd+click toggles
@@ -5770,35 +6024,78 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
     else focusVerse(v);
   });
 
+  function lookupFromUrl() {
+    var ref = (new URLSearchParams(location.hash.slice(1)).get("ref") ||
+      new URLSearchParams(location.search).get("ref") || "").trim();
+    // Keep URL-supplied chapter and verse numbers within the parser's practical range.
+    if (!ref || /\d{4}/.test(ref)) { linkedReference = ""; return; }
+    clearTimeout(liveTimer); liveTimer = null;
+    $("q").value = ref;
+    linkedReference = count ? "" : ref;
+    if (count) show(ref);
+  }
+  window.addEventListener("hashchange", lookupFromUrl);
+  lookupFromUrl();
   if (!isCoarse()) $("q").focus();
   var emb = document.getElementById("embedded"), embData = null;
   if (emb) { try { embData = JSON.parse(emb.textContent); } catch (e) {} }
-  function fromNetwork() {
-    $("status").textContent = "Downloading the Bible text\u2026";
-    return loadScriptureText()
-      .then(function (t) { loadVersions([{ name: "RcV.txt", text: t }], true, false); })
-      .catch(function (err) {
-        console.warn("Scripture download failed:", err);
-        $("status").textContent = "Could not download the Bible text. Connect to the internet and reload.";
-        $("status").className = "error";
-      });
+  function loadRecoveryVersion() {
+    $("status").textContent = "Loading the Bible text…";
+    return readCachedShowWordsScripture().then(function (text) {
+      return text || refreshShowWordsScripture(true);
+    }).then(function (text) {
+      loadVersions([{ name: "RcV.txt", text: text }], true, false);
+    }).catch(function (err) {
+      console.warn("Scripture download failed:", err);
+      $("status").textContent = "Could not download the Bible text. Connect to the internet and reload.";
+      $("status").className = "error";
+    });
+  }
+  function refreshRecoveryVersion() {
+    var original = versions.find(function (v) { return v.name === "RcV.txt" && v.count === 31103; });
+    if (!original) return;
+    refreshShowWordsScripture(false).then(function (text) {
+      var index = versions.indexOf(original);
+      if (!text || text === original.text || index < 0) return;
+      if (!addVersion(text, original.name, false)) return;
+      versions[index] = versions.pop();
+      activate(cur);
+      saveVersions();
+      refreshVersionView();
+      renderInfo();
+      renderTranslationSettings();
+    }).catch(function (err) { console.warn("Scripture refresh failed:", err); });
   }
   if (embData && (embData.versions || embData.text)) {
     loadVersions(embData.versions || [{ name: embData.name || "embedded", text: embData.text }], false, true);
   } else {
     kv("readonly", function (s) { return s.get("versions"); })
       .then(function (rec) {
-        if (rec && rec.length) { loadVersions(rec, false, false); return; }
-        return kv("readonly", function (s) { return s.get("bible"); })   // older single-file format
+        if (rec && rec.length) {
+          var primary = rec.find(function (v) { return v.name === "RcV.txt"; });
+          if (!primary) { loadVersions(rec, false, false); return; }
+          loadVersions([primary], false, false);
+          var rest = rec.filter(function (v) { return v !== primary; });
+          var generation = tempGeneration;
+          if (rest.length) setTimeout(function () {
+            if (generation === tempGeneration) loadVersions(rest, false, false);
+          }, 0);
+          return;
+        }
+        if (Array.isArray(rec)) return loadRecoveryVersion();
+        return kv("readonly", function (s) { return s.get("bible"); })
           .then(function (old) {
             if (old) { loadVersions([old], true, false); return; }
-            // nothing stored on this device yet: download the text the way Logostype
-            // does (scripture-text.js: API + IndexedDB/localStorage cache, 15-day refresh)
-            return fromNetwork();
+            return loadRecoveryVersion();
           });
       })
-      .catch(function (err) { console.warn("Reading stored versions failed:", err); return fromNetwork(); })
-      .then(loadTemporaryVersions);
+      .catch(function (err) { console.warn("Reading stored versions failed:", err); return loadRecoveryVersion(); })
+      .then(function () {
+        refreshRecoveryVersion();
+        renderTranslationSettings();
+        if (count) loadTemporaryVersions();
+      });
+    window.addEventListener("online", refreshRecoveryVersion);
   }
 })();
 </script>  <script id="acswebapps-usage">
@@ -5889,7 +6186,7 @@ body:has(#present:not([hidden]), #ctl:not([hidden]), #help:not([hidden])) #acswe
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="verse-lookup-v64">
+<script id="acswebapps-updater" data-version="verse-lookup-v71">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

@@ -77,7 +77,11 @@
   #present .ptext { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   #present.top .ptext { align-items: flex-start; }   /* slides with several steps: text starts at the top, so earlier steps stay put */
   #present #pinner { width: 100%; line-height: 1.35; text-align: left; }
-  #present.scrolling .ptext { align-items: flex-start; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; }
+  #present.scrolling { padding-inline: 0; }
+  #present.scrolling .ptext {
+    box-sizing: border-box; padding-inline: 5vmin;
+    align-items: flex-start; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable;
+  }
   #present.scrolling .scrollverse { margin: 0 0 .45em; }
   #present.scrolling .scrollref { font-weight: 700; color: var(--accent); margin-right: .4em; }
   /* slides with several passages: each reference runs inline on the first line of its passage */

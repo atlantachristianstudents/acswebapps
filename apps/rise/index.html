@@ -3573,7 +3573,10 @@
         <p class="about-help-heading">Controls</p>
         <ul>
           <li><kbd>/</kbd> opens settings</li>
-          <li><kbd>↑</kbd> <kbd>↓</kbd> move to the previous or next verse</li>
+          <li>
+            <kbd>↑</kbd> moves to the next verse. <kbd>↓</kbd> goes back or
+            opens settings from the first verse
+          </li>
           <li><kbd>Esc</kbd> closes settings</li>
         </ul>
         <p class="about-help-touch">
@@ -3613,8 +3616,9 @@
       <p id="swipe-popup-desc">
         On a touchscreen, swipe down on the verse screen to open settings
         anytime. Swipe right to see the original language and left to return to
-        English. On a keyboard, press <kbd>/</kbd> for settings or use the right
-        and left arrow keys to switch languages.
+        English. On a keyboard, press <kbd>↓</kbd> on the first verse or
+        <kbd>/</kbd> for settings. Use the right and left arrow keys to switch
+        languages.
       </p>
       <div class="popup-actions">
         <button
@@ -7431,7 +7435,8 @@
           }
           if (e.key === "ArrowUp" || e.key === "ArrowDown") {
             e.preventDefault();
-            if (slideIndex > 0) moveSlide(-1);
+            if (e.key === "ArrowUp") moveSlide(1);
+            else if (slideIndex > 0) moveSlide(-1);
             else setOpen(true);
           }
         });
@@ -7631,7 +7636,7 @@
         addEventListener("online", flush);
       })();
     </script>
-    <script id="acswebapps-updater" data-version="rise-v103">
+    <script id="acswebapps-updater" data-version="rise-v104">
       // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
       (function () {
         "use strict";
