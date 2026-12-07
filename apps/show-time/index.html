@@ -19,7 +19,22 @@
 :root[data-theme=black]{color-scheme:dark;--bg:#000;--ink:#fff;--muted:#fff;--line:#444;--accent:#fff;--panel:#000}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,sans-serif}button,a,input{-webkit-tap-highlight-color:transparent}button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid var(--line);border-radius:100px;padding:10px 19px}button:hover{background:var(--line)}:focus-visible{outline:2px solid var(--accent);outline-offset:6px}header{position:absolute;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:24px 32px;gap:12px}header{top:0}a{color:var(--muted);text-decoration:none}.brand{letter-spacing:.2em;font-size:12px}.brand .next{color:var(--muted)}.tools{display:flex;gap:8px}.tools button{font-size:12px;padding:8px 13px}main{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:110px 20px 140px}#time{width:100%;max-width:none;border:0;padding:0;outline-offset:8px;background:transparent;color:var(--ink);font:300 clamp(72px,20vw,250px)/1.15 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;text-align:center;letter-spacing:-.075em;border-radius:8px;caret-color:var(--accent)}#time:focus{outline:1px solid var(--line)}#status{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.actions{margin-top:24px}[hidden]{display:none!important}.actions{display:flex;gap:10px}.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:122px}.primary:hover{background:var(--accent);border-color:var(--accent)}.primary.running{background:#b93824;border-color:#b93824;color:#fff}.primary.running:hover{background:#982d1c;border-color:#982d1c}.hint{display:flex;gap:20px;justify-content:center;flex-wrap:wrap;margin-top:40px;font-size:12px;color:var(--muted)}kbd{font:inherit;color:var(--ink)}#progress{position:fixed;bottom:0;left:0;height:3px;background:var(--accent);width:0;transition:width .2s linear}dialog{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px;width:min(460px,calc(100% - 32px));max-height:80svh}dialog::backdrop{background:#0005;backdrop-filter:blur(5px)}.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{font-size:18px;font-weight:500;margin:0}#history-list{list-style:none;padding:0;margin:22px 0}#history-list li{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-top:1px solid var(--line);gap:12px}#history-list small{display:block;color:var(--muted);font-size:11px}.empty,.privacy{color:var(--muted);font-size:12px}.done #time{color:var(--accent)}@media(max-width:600px){header{padding:20px}.hint{max-width:300px;gap:8px 18px}.tools{gap:5px}.tools button{padding:7px 10px}}
 #help{position:fixed;right:20px;bottom:20px;width:40px;height:40px;padding:0;font-size:20px;background:var(--bg)}#help-dialog .hint{display:grid;grid-template-columns:1fr;justify-content:start;gap:12px;margin-top:24px;max-width:none}#help-dialog kbd{display:inline-block;min-width:90px}
-.icon-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}.tools .icon-button{width:38px;height:38px;padding:8px;display:grid;place-items:center}.sound-off{display:none}#sound[data-muted=true] .sound-off{display:block}#sound[data-muted=true] .sound-on{display:none}#ambient .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);position:absolute;top:8px;right:8px}#ambient[data-enabled=true] .dot{display:block}#ambient .dot{display:none}#ambient-dialog .row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 0 4px}#ambient-dialog .choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#ambient-dialog .choice button{padding:6px 14px;font-size:12px}#ambient-dialog .choice button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}#ambient-dialog input[type=range]{accent-color:var(--accent);width:180px}#history{position:fixed;left:20px;bottom:20px;width:40px;height:40px;padding:9px;background:var(--bg)}#count{position:absolute;left:30px;bottom:27px;font-size:10px;background:var(--bg);border-radius:8px;padding:0 3px}
+.icon-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}.tools .icon-button{width:38px;height:38px;padding:8px;display:grid;place-items:center}
+/* Settings dialog */
+#settings-dialog { border-radius: 18px; }
+#settings-dialog .dialog-head { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+#settings-dialog .row { margin: 14px 0; }
+#settings-dialog input[type="range"] { accent-color: var(--accent); vertical-align: middle; }
+#settings-dialog small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+#settings-display-size-value, #settings-sound-level-value { color: var(--muted); font-variant-numeric: tabular-nums; }
+.decimals-button { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 100px; padding: 9px 8px; font-size: 12px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.decimals-button:hover { border-color: var(--accent); }
+.decimals-button:active { background: var(--line); }
+#settings-flash-color-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#settings-flash-color-row input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; cursor: pointer; }
+#settings-reset { width: 100%; margin-top: 18px; background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 100px; padding: 11px; cursor: pointer; }
+#settings-reset:hover { border-color: var(--accent); }
+.sound-off{display:none}#sound[data-muted=true] .sound-off{display:block}#sound[data-muted=true] .sound-on{display:none}#ambient .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);position:absolute;top:8px;right:8px}#ambient[data-enabled=true] .dot{display:block}#ambient .dot{display:none}#ambient-dialog .row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 0 4px}#ambient-dialog .choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#ambient-dialog .choice button{padding:6px 14px;font-size:12px}#ambient-dialog .choice button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}#ambient-dialog input[type=range]{accent-color:var(--accent);width:180px}#history{position:fixed;left:20px;bottom:20px;width:40px;height:40px;padding:9px;background:var(--bg)}#count{position:absolute;left:30px;bottom:27px;font-size:10px;background:var(--bg);border-radius:8px;padding:0 3px}
 
 /* Keep the time display clean while preserving duration entry. */
 #time{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;caret-color:transparent}
@@ -86,7 +101,7 @@
 </style>
 </head>
 <body>
-<header><div style="display:flex;align-items:center;gap:10px"><button class="brand" id="mode" title="Cycle timer, clock, stopwatch · T">Timer</button></div><div class="tools"><button id="theme" aria-label="Cycle color theme (H)" title="Cycle theme · H">◐</button><button id="fullscreen" class="icon-button" aria-label="Enter full screen (Shift+F)" title="Full screen · Shift+F"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="fullscreen-path" d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button id="sound" class="icon-button" aria-label="Mute timer sound (M)" title="Mute sound · M"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 8H3v8h3l5 4Z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button><button id="ambient" class="icon-button" aria-label="Ambient sounds (A)" title="Ambient sounds · A" aria-haspopup="dialog" style="position:relative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v3"/><path d="M4 14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 0v-4zm16 0a2 2 0 0 0-2 2v2a2 2 0 0 0 2 0v-4z" fill="currentColor" stroke="none"/><path d="M12 20v2"/></svg><span class="dot" aria-hidden="true"></span></button></div></header>
+<header><div style="display:flex;align-items:center;gap:10px"><button class="brand" id="mode" title="Cycle timer, clock, stopwatch · T">Timer</button></div><div class="tools"><button id="theme" aria-label="Cycle color theme (H)" title="Cycle theme · H">◐</button><button id="fullscreen" class="icon-button" aria-label="Enter full screen (Shift+F)" title="Full screen · Shift+F"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="fullscreen-path" d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button id="sound" class="icon-button" aria-label="Mute timer sound (M)" title="Mute sound · M"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 6 8H3v8h3l5 4Z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button><button id="ambient" class="icon-button" aria-label="Ambient sounds (A)" title="Ambient sounds · A" aria-haspopup="dialog" style="position:relative"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-3a8 8 0 0 1 16 0v3"/><path d="M4 14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 0v-4zm16 0a2 2 0 0 0-2 2v2a2 2 0 0 0 2 0v-4z" fill="currentColor" stroke="none"/><path d="M12 20v2"/></svg><span class="dot" aria-hidden="true"></span></button><button id="settings" class="icon-button" type="button" title="Open settings" aria-label="Open settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button></div></header>
 <main>
 <input id="time" value="01:30" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="Timer duration in minutes and seconds. Type digits; last two digits are seconds.">
 <p id="status" role="status" aria-live="polite">Ready when you are.</p>
@@ -99,6 +114,33 @@
 <div id="progress" aria-hidden="true"></div>
 <dialog id="ambient-dialog" aria-labelledby="ambient-title"><div class="dialog-head"><h2 id="ambient-title">Ambient sounds</h2><button id="close-ambient" aria-label="Close ambient sounds">Close</button></div><div class="row"><label for="ambient-enable">Play ambient sound</label><button id="ambient-enable" aria-pressed="false">Off</button></div><div id="ambient-options" hidden><p class="choice-label" style="font-size:12px;color:var(--muted);margin:14px 0 0">Sound</p><div class="choice" role="group" aria-label="Ambient sound choice"><button data-sound="rain" aria-pressed="false">Rain</button><button data-sound="forest" aria-pressed="false">Forest</button><button data-sound="ocean" aria-pressed="false">Ocean</button><button data-sound="white" aria-pressed="false">White noise</button></div><div class="row"><label for="ambient-volume">Volume</label><input id="ambient-volume" type="range" min="0" max="100" value="50" aria-label="Ambient sound volume"></div><p style="font-size:12px;color:var(--muted);margin:8px 0 0">Sound plays continuously until turned off. Press <kbd>A</kbd> to stop it quickly.</p></div></dialog>
 <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-head"><h2 id="history-title">Your time, remembered.</h2><button id="close-history" aria-label="Close history">Close</button></div><p class="privacy">Saved on this device. Select a duration to use it again.</p><ul id="history-list"></ul><button id="clear-history">Clear history</button></dialog>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <div class="dialog-head"><h2 id="settings-title">Settings</h2><button id="close-settings" type="button" aria-label="Close settings">Close</button></div>
+  <div class="row">
+    <label for="settings-display-size">Display size</label>
+    <span><input id="settings-display-size" type="range" min="32" max="1000" value="100" step="1" aria-label="Display size"> <span id="settings-display-size-value"></span></span>
+    <small>Type size of the clock.</small>
+  </div>
+  <div class="row">
+    <span>Decimal places</span>
+    <span><button type="button" class="decimals-button" data-mode="timer">Timer: 0</button> <button type="button" class="decimals-button" data-mode="clock">Clock: 0</button> <button type="button" class="decimals-button" data-mode="stopwatch">Stopwatch: 0</button></span>
+    <small>Tap to cycle 0, 1, or 2 decimals per mode. Same as pressing D.</small>
+  </div>
+  <div class="row">
+    <label for="settings-flash-enabled"><input type="checkbox" id="settings-flash-enabled"> Flash screen when done</label>
+    <small>Briefly flash the background when a timer finishes.</small>
+  </div>
+  <div class="row" id="settings-flash-color-row" style="display:none;margin:8px 0">
+    <label for="settings-flash-color">Flash color</label>
+    <input type="color" id="settings-flash-color" value="#ff0000">
+  </div>
+  <div class="row">
+    <label for="settings-sound-level">Sound level</label>
+    <span><input id="settings-sound-level" type="range" min="0" max="100" value="100" step="1" aria-label="Sound level"> <span id="settings-sound-level-value">100%</span></span>
+    <small>Volume of the timer chime. Separate from mute.</small>
+  </div>
+  <button id="settings-reset" type="button">Reset settings</button>
+</dialog>
 <script>
 (() => {
 'use strict';
@@ -173,9 +215,14 @@ function chime() {
  const tone = audioContext.createOscillator(), volume = audioContext.createGain();
  const at = start + offset;
  tone.type = 'sine'; tone.frequency.value = index === 2 ? 880 : 660;
+ let level = Number($("settings-sound-level").value);
+ if (!Number.isFinite(level)) level = 100;
+ level /= 100;
  volume.gain.setValueAtTime(0, at);
- volume.gain.linearRampToValueAtTime(.18, at + .015);
- volume.gain.exponentialRampToValueAtTime(.001, at + .28);
+ if (level > 0) {
+ volume.gain.linearRampToValueAtTime(0.18 * level, at + 0.015);
+ volume.gain.exponentialRampToValueAtTime(0.001, at + 0.28);
+ }
  tone.connect(volume); volume.connect(audioContext.destination);
  tone.onended = () => { tone.disconnect(); volume.disconnect(); };
  tone.start(at); tone.stop(at + .3);
@@ -348,6 +395,82 @@ function fillScreen() {
  editing = false; applySize(); saveSize();
 }
 window.addEventListener('resize', applySize);
+// Settings dialog: load, wire, and reset every control.
+const SETTINGS_KEY = "acswebapps-timer-settings";
+function loadSettings() {
+ try {
+  const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+  if (saved && typeof saved === "object") {
+   if (typeof saved.flashEnabled === "boolean") $("settings-flash-enabled").checked = saved.flashEnabled;
+   if (typeof saved.flashColor === "string" && /^#[0-9a-f]{6}$/i.test(saved.flashColor))
+    $("settings-flash-color").value = saved.flashColor;
+   if (Number.isInteger(saved.soundLevel) && saved.soundLevel >= 0 && saved.soundLevel <= 100)
+    $("settings-sound-level").value = String(saved.soundLevel);
+  }
+ } catch (_) {}
+}
+function saveSettings() {
+ try {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+   flashEnabled: $("settings-flash-enabled").checked,
+   flashColor: $("settings-flash-color").value,
+   soundLevel: Number($("settings-sound-level").value),
+  }));
+ } catch (_) {}
+}
+function syncSettingsUi() {
+ const sizeOk = Number(displaySize) >= 32 && Number(displaySize) <= 1000;
+ $("settings-display-size").value = sizeOk ? String(displaySize) : "100";
+ $("settings-display-size-value").textContent = sizeOk ? displaySize + "px" : displaySize;
+ for (const button of document.querySelectorAll(".decimals-button"))
+  button.textContent = button.dataset.mode.charAt(0).toUpperCase() + button.dataset.mode.slice(1) + ": " + decimalsByMode[button.dataset.mode];
+ $("settings-flash-color-row").style.display = $("settings-flash-enabled").checked ? "" : "none";
+ $("settings-sound-level-value").textContent = $("settings-sound-level").value + "%";
+}
+loadSettings();
+syncSettingsUi();
+$("settings").onclick = () => {
+ const dialog = $("settings-dialog");
+ if (dialog.open) dialog.close();
+ else { syncSettingsUi(); dialog.showModal(); }
+};
+$("close-settings").onclick = () => $("settings-dialog").close();
+$("settings-display-size").addEventListener("input", (e) => {
+ displaySize = Number(e.target.value);
+ applySize();
+ saveSize();
+ $("settings-display-size-value").textContent = displaySize + "px";
+});
+for (const button of document.querySelectorAll(".decimals-button"))
+ button.onclick = () => {
+  const name = button.dataset.mode;
+  decimalsByMode[name] = (decimalsByMode[name] + 1) % 3;
+  try { localStorage.setItem("acswebapps-timer-decimals", JSON.stringify(decimalsByMode)); } catch (_) {}
+  if (name === mode) render();
+  syncSettingsUi();
+ };
+$("settings-flash-enabled").addEventListener("change", () => {
+ $("settings-flash-color-row").style.display = $("settings-flash-enabled").checked ? "" : "none";
+ saveSettings();
+});
+$("settings-flash-color").addEventListener("input", saveSettings);
+$("settings-sound-level").addEventListener("input", (e) => {
+ $("settings-sound-level-value").textContent = e.target.value + "%";
+ saveSettings();
+});
+$("settings-reset").onclick = () => {
+ displaySize = "auto";
+ applySize();
+ saveSize();
+ for (const name of Object.keys(decimalsByMode)) decimalsByMode[name] = 0;
+ try { localStorage.setItem("acswebapps-timer-decimals", JSON.stringify(decimalsByMode)); } catch (_) {}
+ $("settings-flash-enabled").checked = true;
+ $("settings-flash-color").value = "#ff0000";
+ $("settings-sound-level").value = "100";
+ saveSettings();
+ render();
+ syncSettingsUi();
+};
 const format = ms => { const seconds = Math.ceil(ms / 1000); return String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0'); };
 function fractionalPart(milliseconds) {
  const decimalPlaces = decimalsByMode[mode];
@@ -387,10 +510,31 @@ function record(result, endedAt = Date.now()) {
  if (startedAt === null) return;
  history.unshift({duration,endedAt,result}); history = history.slice(0,100); startedAt = null;
 }
+let flashInterval = null;
+let flashCount = 0;
+function startFlash() {
+ if (!$("settings-flash-enabled").checked) return;
+ const color = $("settings-flash-color").value;
+ document.body.style.background = `rgba(${hexToRgb(color)}, 0.3)`;
+ flashCount = 0;
+ flashInterval = setInterval(() => {
+  flashCount++;
+  const alpha = flashCount % 2 === 0 ? 0.3 : 0.1;
+  document.body.style.background = `rgba(${hexToRgb(color)}, ${alpha})`;
+  if (flashCount >= 6) { clearInterval(flashInterval); document.body.style.background = ""; stopFlash(); }
+ }, 250);
+}
+function stopFlash() { clearInterval(flashInterval); flashInterval = null; flashCount = 0; document.body.style.background = ""; }
+function hexToRgb(hex) {
+ const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+ return result
+  ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`
+  : "255, 255, 255";
+}
 function sync() {
  if (deadline === null) return;
  remaining = Math.max(0,deadline - Date.now());
- if (remaining === 0) { const endedAt = deadline; deadline = null; record('Completed',endedAt); save(); if (Date.now() - endedAt < 5000) chime(); }
+ if (remaining === 0) { const endedAt = deadline; deadline = null; record('Completed',endedAt); save(); if (Date.now() - endedAt < 5000) chime(); startFlash(); }
 }
 function render() {
  applySize();
@@ -454,6 +598,7 @@ $('time').addEventListener('input', () => { const value = $('time').value.replac
 $('time').addEventListener('focus', () => { editing = false; });
 document.addEventListener('keydown', e => {
  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+ if ($('settings-dialog').open) return;
  if (e.key === '/' || e.key === '?') { e.preventDefault(); if (!e.repeat && !$('history-dialog').open) toggleHelp(); return; }
  if ($('help-dialog').open) return;
  if (e.key.toLowerCase() === 'h') { e.preventDefault(); if (!e.repeat) cycleTheme(); return; }
@@ -592,7 +737,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="show-time-v40">
+<script id="acswebapps-updater" data-version="show-time-v45">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
