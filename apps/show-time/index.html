@@ -464,7 +464,7 @@ $("settings-reset").onclick = () => {
  saveSize();
  for (const name of Object.keys(decimalsByMode)) decimalsByMode[name] = 0;
  try { localStorage.setItem("acswebapps-timer-decimals", JSON.stringify(decimalsByMode)); } catch (_) {}
- $("settings-flash-enabled").checked = true;
+ $("settings-flash-enabled").checked = false;
  $("settings-flash-color").value = "#ff0000";
  $("settings-sound-level").value = "100";
  saveSettings();
