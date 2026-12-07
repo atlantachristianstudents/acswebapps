@@ -119,7 +119,8 @@
   <div class="row">
     <label for="settings-display-size">Display size</label>
     <span><input id="settings-display-size" type="range" min="32" max="1000" value="100" step="1" aria-label="Display size"> <span id="settings-display-size-value"></span></span>
-    <small>Type size of the clock.</small>
+    <button type="button" id="settings-display-size-auto" class="settings-auto-button">Auto</button>
+    <small>Type size of the clock. Auto sizes to fit.</small>
   </div>
   <div class="row">
     <span>Decimal places</span>
@@ -132,7 +133,7 @@
   </div>
   <div class="row" id="settings-flash-color-row" style="display:none;margin:8px 0">
     <label for="settings-flash-color">Flash color</label>
-    <input type="color" id="settings-flash-color" value="#ff0000">
+    <input type="color" id="settings-flash-color" value="#ff6666">
   </div>
   <div class="row">
     <label for="settings-sound-level">Sound level</label>
@@ -441,6 +442,12 @@ $("settings-display-size").addEventListener("input", (e) => {
  saveSize();
  $("settings-display-size-value").textContent = displaySize + "px";
 });
+$("settings-display-size-auto").onclick = () => {
+ displaySize = "auto";
+ applySize();
+ saveSize();
+ syncSettingsUi();
+};
 for (const button of document.querySelectorAll(".decimals-button"))
  button.onclick = () => {
   const name = button.dataset.mode;
@@ -465,7 +472,7 @@ $("settings-reset").onclick = () => {
  for (const name of Object.keys(decimalsByMode)) decimalsByMode[name] = 0;
  try { localStorage.setItem("acswebapps-timer-decimals", JSON.stringify(decimalsByMode)); } catch (_) {}
  $("settings-flash-enabled").checked = true;
- $("settings-flash-color").value = "#ff0000";
+ $("settings-flash-color").value = "#ff6666";
  $("settings-sound-level").value = "100";
  saveSettings();
  render();
@@ -515,12 +522,12 @@ let flashCount = 0;
 function startFlash() {
  if (!$("settings-flash-enabled").checked) return;
  const color = $("settings-flash-color").value;
- document.body.style.background = `rgba(${hexToRgb(color)}, 0.3)`;
+ const on = `rgba(${hexToRgb(color)}, 1)`; // exact selected shade, not lightened
+ document.body.style.background = on;
  flashCount = 0;
  flashInterval = setInterval(() => {
   flashCount++;
-  const alpha = flashCount % 2 === 0 ? 0.3 : 0.1;
-  document.body.style.background = `rgba(${hexToRgb(color)}, ${alpha})`;
+  document.body.style.background = flashCount % 2 === 0 ? on : ""; // solid color ↔ normal, exact shade
   if (flashCount >= 6) { clearInterval(flashInterval); document.body.style.background = ""; stopFlash(); }
  }, 250);
 }
@@ -737,7 +744,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="show-time-v45">
+<script id="acswebapps-updater" data-version="show-time-v46">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
