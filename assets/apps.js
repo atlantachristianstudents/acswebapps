@@ -65,7 +65,7 @@ window.APPS = [
     icon: "🗓",
     iconUrl: "apps/meeting-schedule/icons/icon.svg",
     tags: ["Presentation"],
-    status: "beta"
+    status: "live"
   },
   {
     id: "show-time",
