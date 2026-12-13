@@ -34,7 +34,7 @@ window.APPS = [
   {
     id: "bible-compare",
     name: "Bible Compare",
-    description: "Read Scripture and compare the same verses side by side across translations, with the Recovery Version first. Downloads work offline.",
+    description: "Read Scripture and compare the same verses side by side across translations, with the Recovery Version first. It works offline.",
     icon: "⇄",
     iconUrl: "apps/bible-compare/icons/icon.svg",
     tags: ["Study", "Reading", "Tools"],
@@ -52,7 +52,7 @@ window.APPS = [
   {
     id: "chronological-bible",
     name: "Chronological Bible",
-    description: "Read the Recovery Version in a chronological sequence adapted from Edward Reese, with Scripture cached for offline reading.",
+    description: "Read the Recovery Version in a chronological sequence adapted from Edward Reese. It works offline.",
     icon: "📖",
     iconUrl: "apps/chronological-bible/icons/icon.svg",
     tags: ["Study", "Reading"],

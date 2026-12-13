@@ -19,7 +19,7 @@ Read Scripture and compare verses side by side across Bible translations, with t
 
 ## Data sources and licensing
 
-- **Recovery Version (RcV)** — always included, primary translation. Downloaded from the shared ACS Scripture source (`https://cdn.rapidfile.cc/FHh3yuZT6Fzl/RcV`, ~31,103 verse lines). For non-commercial reading by ACS Web Apps.
+- **Recovery Version (RcV)** — always included, primary translation. It works offline. For non-commercial reading by ACS Web Apps.
 - **Other translations** — downloaded on demand from [thiagobodruk/bible](https://github.com/thiagobodruk/bible) JSON files. That repository's MIT license covers only the file structure; each Bible text keeps its own rights. Only **public-domain** English texts are offered:
   - King James Version (1611) — public domain
   - American Standard Version (1901) — public domain
@@ -34,7 +34,7 @@ Read Scripture and compare verses side by side across Bible translations, with t
 ## Offline behavior
 
 - The app shell (`index.html`, manifest, service worker) is cached by `sw.js` (`bible-compare-v1`).
-- The Recovery Version text downloads once and is stored in the `bible-compare-database` IndexedDB database (with a localStorage backup and a 15-day refresh TTL). Downloads survive app updates; the service-worker cache version is independent.
+- The Recovery Version works offline. Saved translations survive app updates; the service-worker cache version is independent.
 - Each additional translation downloads once on first use and is stored in the same IndexedDB database. Downloaded translations work offline; ones not yet downloaded show a clear "connect to the internet" message instead of wrong content.
 - Bible text files are never added to the service-worker cache.
 

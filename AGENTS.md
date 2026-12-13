@@ -125,6 +125,8 @@ Consumers currently include:
 
 Cache the downloaded text in IndexedDB, with the existing localStorage backup and 15-day TTL. Apps must continue working offline using cached text.
 
+**User-facing text must not describe this.** In the root and app `README.md` files, `assets/apps.js` registry descriptions, About dialogs, and status/error strings, never explain how the RcV text is obtained or stored — no CDN URL, no IndexedDB, no TTL, no "download/refresh" mechanics. Just say it works (offline where relevant). The code may and does download and save the text as documented in this section; this rule governs user-facing documentation and UI text only, not the implementation.
+
 Do not vendor the Scripture file into the repository or add it to service-worker `FILES`. If the source URL or format changes, update all affected consumers and documentation together, then bump their cache versions.
 
 ## Dependency management

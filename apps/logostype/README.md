@@ -42,7 +42,7 @@ Friend and replay races finish the passage only when the entire passage matches 
 
 When every other connected racer has finished, the last unfinished racer can choose **give up** to end the round. The standings label that racer “gave up” and place them after finishers. Giving up does not save a typing-history result, WPM record, or progression point for that racer; other participants keep their results. The room stays open for a rematch.
 
-Scripture is downloaded by the shared classic script `scripture-text.js` from the configured Scripture API, then cached in IndexedDB with a localStorage backup for 15 days. Typing and reading use the same loader, strip embedded verse-reference prefixes such as `Gen. 2:1` from downloaded or cached text, and validate the verse count against `scripture-references.js`. Separate verse labels remain visible in Scripture Journey and reading. First use and cache refresh require an internet connection; a fresh cached copy works offline.
+Scripture for typing and reading comes from the app's shared Scripture loader (`scripture-text.js`). It strips embedded verse-reference prefixes such as `Gen. 2:1` from the text and validates the verse count against `scripture-references.js`. Separate verse labels remain visible in Scripture Journey and reading. First use needs an internet connection; after that, Scripture works offline.
 
 The same folder can also be hosted as a static website. Installable PWA and service worker caching require HTTPS or localhost; direct file use skips service worker registration. Race rooms require an internet connection.
 

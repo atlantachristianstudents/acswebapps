@@ -36,8 +36,8 @@ For contributors: start with the [product vision](VISION.md), [design guide](DES
 | [Define](https://acswebapps.com/apps/define/) | Look up English definitions by source, compare words, and read available pronunciations and etymologies. The starter works offline, and the complete pack enables full offline lookup when available. | live |
 | [Rise](https://acswebapps.com/apps/rise/) | Start the day with independent, prioritized verse plans from the Recovery Version. Combine enabled Shuffle, Sequential, and Custom plans, and swipe right for Hebrew, Aramaic, or Greek. Supports offline reading. | live |
 | [Bible Connections](https://acswebapps.com/apps/bible-connections/) | Explore Bible cross-references across chapters and verses with an interactive, offline connection map. | live |
-| [Bible Compare](https://acswebapps.com/apps/bible-compare/) | Read Scripture and compare the same verses across public-domain translations, with the Recovery Version first, difference highlighting, offline downloads, and a Compare mode that stacks selected verses one under another. | beta |
-| [Chronological Bible](https://acswebapps.com/apps/chronological-bible/) | Read the Recovery Version in a chronological sequence adapted from Edward Reese, with Scripture cached for offline reading. | live |
+| [Bible Compare](https://acswebapps.com/apps/bible-compare/) | Read Scripture and compare the same verses across public-domain translations, with the Recovery Version first, difference highlighting, offline support, and a Compare mode that stacks selected verses one under another. | beta |
+| [Chronological Bible](https://acswebapps.com/apps/chronological-bible/) | Read the Recovery Version in a chronological sequence adapted from Edward Reese. It works offline. | live |
 | [Show Time](https://acswebapps.com/apps/show-time/) | Minimal full-screen timer, clock, and stopwatch with keyboard controls and private local history. | live |
 | [Bible Translation Explorer](https://acswebapps.com/apps/bible-translation-explorer/) | Compare 11 Bible translations on literalness and readability, adjust the weighting, and export scores or charts — all offline. | beta |
 | [Bible Translation Explorer (Wu 2017)](https://acswebapps.com/apps/bible-translation-explorer-original/) | Explore Wu’s published results for nine translations alongside an independent Recovery Version estimate. | beta |
@@ -48,7 +48,7 @@ For contributors: start with the [product vision](VISION.md), [design guide](DES
 | [Meeting Schedule](https://acswebapps.com/apps/meeting-schedule/) | Save meeting schedules, undo edits, and present a customized full-screen agenda with automatically fitted columns. | live |
 | [Show Songs](https://acswebapps.com/apps/show-songs/) | Display hymn numbers or any text full-screen for projectors and livestreams, including hymn cross-references in Chinese, Korean, Spanish, and Burmese. Link to a hymn number, title, or lyric with `#song=309` or `#song=Father%20Abraham`. | live |
 | [Tune](https://acswebapps.com/apps/tune/) | Chromatic instrument tuner, metronome, tone generator, and chord/key detection using your device microphone. Also maintained in the standalone [Tune repository](https://github.com/zioninzion/tune). | live |
-| [Show Words](https://acswebapps.com/apps/show-words/) | Look up Bible verses and present them full-screen, with fitted and synchronized scrolling modes for external displays, outline import, a downloadable Recovery Version, and individually selectable English, Greek, and Hebrew editions under Settings → Translations. Link to a passage with `?ref=John%203%3A16-18` or `#ref=John%203%3A16-18`. Press Command+D to toggle the display window or X to open the current verse’s original-language analysis on BibleHub. | live |
+| [Show Words](https://acswebapps.com/apps/show-words/) | Look up Bible verses and present them full-screen, with fitted and synchronized scrolling modes for external displays, outline import, the Recovery Version, and individually selectable English, Greek, and Hebrew editions under Settings → Translations. Link to a passage with `?ref=John%203%3A16-18` or `#ref=John%203%3A16-18`. Press Command+D to toggle the display window or X to open the current verse’s original-language analysis on BibleHub. | live |
 | [Songbook](https://acswebapps.com/apps/songs/) | Browse the Songbase catalog, build and share songbooks, and present lyrics full-screen. Songs are cached for offline use after the first sync. | beta |
 
 Statuses: **live** (stable), **beta** (usable, still changing), and **soon** (listed but not yet available).
@@ -60,7 +60,7 @@ Statuses: **live** (stable), **beta** (usable, still changing), and **soon** (li
 - Browser pinch-to-zoom is disabled across the app directory and apps, including separate reading and presentation pages. Single-finger scrolling and app controls remain available.
 
 - **No accounts or ads.** App content and settings stay local; limited usage events go to GoatCounter.
-- **Installable and offline-first.** The home page and apps are PWAs with service workers. Once cached, core features work without a connection. Songbook needs an initial catalog sync; Logos Type races and Scripture downloads need the internet.
+- **Installable and offline-first.** The home page and apps are PWAs with service workers. Once cached, core features work without a connection. Songbook needs an initial catalog sync; Logos Type races and first-time Scripture loading need the internet.
 - **Your data stays on your device.** Progress, settings, and saved content live in `localStorage` or IndexedDB. URL imports fetch the source directly — your reference and answers are never uploaded.
 - **Fast to browse.** A compact header makes room for the app directory. Search (press `/` or `?`), filter by category, hide beta apps, and switch between light and dark themes. The theme choice is remembered.
 - **Directory updates.** Open the bottom-right **?** and select **Check for updates**, or press **⌘U** on Mac. The directory reloads when an update is ready.
@@ -81,7 +81,7 @@ A few apps bundle or use specialized pieces:
 - **Define** bundles a starter collection and supports full static lookup and downloadable editions when the Pages deployment includes its data release. See the [Define README](apps/define/README.md).
 
 - **Test** bundles PDF.js (with fonts and character maps) for private, offline PDF text import.
-- **Logos Type** bundles PeerJS for friend races and downloads Scripture from a public API, caching it locally.
+- **Logos Type** bundles PeerJS for friend races; Scripture works offline after first use.
 - **Songbook** syncs the Songbase catalog into IndexedDB.
 - The **home page** loads the Inter font from Google Fonts; some apps use Google Fonts for their display type.
 
@@ -96,7 +96,7 @@ A few apps bundle or use specialized pieces:
 
 Open a card from the installed **ACS Web Apps** directory to use it in the same window. The floating **← Home** link returns you to the directory. Apps opened from their own installed icons omit the floating link.
 
-Choose **Offline first** on the homepage to bring apps that can open from this browser’s cache to the top. Some apps require a separate download for offline Scripture, songs, or other content.
+Choose **Offline first** on the homepage to bring apps that can open from this browser’s cache to the top. Some apps load Scripture, songs, or other content on first use; afterwards they work offline.
 
 Each app has its own manifest and service worker, so apps can be installed independently and keep their own offline cache. The microphone-dependent Tune app requires a secure context (HTTPS or `localhost`).
 

@@ -4,12 +4,12 @@ Practice recalling a verse, poem, speech, or any other text from memory.
 
 ## Bible verses (Recovery Version)
 
-The app can pull verse text directly from the same Recovery Version source used by the **Verses** app. On the preparation page, use **Find a Bible verse**:
+The app can use verse text from the same Recovery Version source as the **Verses** app. On the preparation page, use **Find a Bible verse**:
 
 - Search by reference — `John 3:16`, `john 3:16-17`, `Rom. 8:28–30`, `1 Cor. 13:4`, `Jude 4`, or a whole chapter (`John 3`, capped at 20 verses). Book names, common abbreviations, and the same aliases as the Verses app are accepted.
 - Or search a few words of the verse (e.g. `God is love`) to find it by content.
 - Each result offers **Memorize** (saves the verse and starts practice), **Hide words**, and **Save**.
-- The verse text (about 4.5 MB) is downloaded once and cached in IndexedDB (`acswebapps-memorize` database), so it stays available offline after the first load. If the download fails, you are asked to retry; nothing else in the app is affected.
+- The verse text works offline after the first load. If it cannot load, you are asked to retry; nothing else in the app is affected.
 
 ## Saved verses
 

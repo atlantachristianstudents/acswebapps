@@ -2062,7 +2062,7 @@
             let text = await idb("readonly", (s) => s.get(RCV_ID)).catch(() => null);
 
             if (typeof text !== "string" || !text.length) {
-              status.textContent = "Downloading the Recovery Version…";
+              status.textContent = "Loading the Recovery Version…";
 
               const controller = new AbortController();
               const timeout = setTimeout(() => controller.abort(), 30000);
@@ -2581,7 +2581,7 @@
         loadRcvCached().then((ready) => {
           if (!ready) {
             $("bible-status").textContent =
-              "Search to load the Recovery Version from the same source as the Verses app.";
+              "Search to load the Recovery Version, like the Verses app.";
           }
         });
         renderLibrary();

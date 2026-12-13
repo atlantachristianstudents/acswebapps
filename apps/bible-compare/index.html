@@ -1817,12 +1817,12 @@ function goTo(book, chapter, verse, verseEnd) {
     setStatus('');
     refreshCurrentView();
     if (navigator.onLine !== false) {
-      if (downloaded) setStatus('Recovery Version text downloaded. It now works offline.');
+      if (downloaded) setStatus('The Recovery Version works offline.');
       startAutoDownloads();
     }
   }).catch(function (error) {
     setStatus((navigator.onLine === false
-      ? 'You are offline and the Recovery Version text has not been downloaded yet. Connect to the internet once to download it.'
+      ? 'You are offline and the Recovery Version is not available yet. Connect to the internet once to use it.'
       : 'Could not load the Recovery Version text: ' + (error && error.message ? error.message : 'unknown error')), true);
     refreshCurrentView();
   });
