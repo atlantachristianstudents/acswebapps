@@ -131,6 +131,21 @@
     <label for="settings-flash-enabled"><input type="checkbox" id="settings-flash-enabled"> Flash screen when done</label>
     <small>Briefly flash the background when a timer finishes.</small>
   </div>
+  <div class="row">
+    <label for="settings-flash-length">Blink length</label>
+    <input type="number" id="settings-flash-length" value="6" min="1" max="20" step="1" aria-label="Number of blinks when timer finishes">
+    <small>How many times to flash the background.</small>
+  </div>
+  <div class="row">
+    <label for="settings-flash-continue"><input type="checkbox" id="settings-flash-continue"> Continue until reset</label>
+    <small>Keep blinking until manually reset instead of stopping after N blinks.</small>
+  </div>
+  <div class="row">
+    <label for="settings-flash-speed">Blink interval (ms)</label>
+    <input type="number" id="settings-flash-speed" value="250" min="50" max="2000" step="50" aria-label="Milliseconds between blinks">
+    <small>Pause between blinks. Higher values blink more slowly.</small>
+  </div>
+
   <div class="row" id="settings-flash-color-row" style="display:none;margin:8px 0">
     <label for="settings-flash-color">Flash color</label>
     <input type="color" id="settings-flash-color" value="#ff6666">
@@ -405,6 +420,11 @@ function loadSettings() {
    if (typeof saved.flashEnabled === "boolean") $("settings-flash-enabled").checked = saved.flashEnabled;
    if (typeof saved.flashColor === "string" && /^#[0-9a-f]{6}$/i.test(saved.flashColor))
     $("settings-flash-color").value = saved.flashColor;
+   if (Number.isInteger(saved.flashLength) && saved.flashLength >= 1 && saved.flashLength <= 20)
+    $("settings-flash-length").value = saved.flashLength;
+   if (typeof saved.flashContinue === "boolean") $("settings-flash-continue").checked = saved.flashContinue;
+   if (Number.isInteger(saved.flashSpeed) && saved.flashSpeed >= 50 && saved.flashSpeed <= 2000)
+    $("settings-flash-speed").value = saved.flashSpeed;
    if (Number.isInteger(saved.soundLevel) && saved.soundLevel >= 0 && saved.soundLevel <= 100)
     $("settings-sound-level").value = String(saved.soundLevel);
   }
@@ -415,6 +435,9 @@ function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify({
    flashEnabled: $("settings-flash-enabled").checked,
    flashColor: $("settings-flash-color").value,
+   flashLength: Number($("settings-flash-length").value),
+   flashContinue: $("settings-flash-continue").checked,
+   flashSpeed: Number($("settings-flash-speed").value),
    soundLevel: Number($("settings-sound-level").value),
   }));
  } catch (_) {}
@@ -461,6 +484,9 @@ $("settings-flash-enabled").addEventListener("change", () => {
  saveSettings();
 });
 $("settings-flash-color").addEventListener("input", saveSettings);
+$("settings-flash-length").addEventListener("input", saveSettings);
+$("settings-flash-continue").addEventListener("change", saveSettings);
+$("settings-flash-speed").addEventListener("input", saveSettings);
 $("settings-sound-level").addEventListener("input", (e) => {
  $("settings-sound-level-value").textContent = e.target.value + "%";
  saveSettings();
@@ -473,6 +499,9 @@ $("settings-reset").onclick = () => {
  try { localStorage.setItem("acswebapps-timer-decimals", JSON.stringify(decimalsByMode)); } catch (_) {}
  $("settings-flash-enabled").checked = true;
  $("settings-flash-color").value = "#ff6666";
+ $("settings-flash-length").value = "6";
+ $("settings-flash-continue").checked = false;
+ $("settings-flash-speed").value = "250";
  $("settings-sound-level").value = "100";
  saveSettings();
  render();
@@ -523,13 +552,24 @@ function startFlash() {
  if (!$("settings-flash-enabled").checked) return;
  const color = $("settings-flash-color").value;
  const on = `rgba(${hexToRgb(color)}, 1)`; // exact selected shade, not lightened
+ const length = Number($("settings-flash-length").value) || 6;
+  const speed = Number($("settings-flash-speed").value) || 250;
+ let flashCount = 0;
  document.body.style.background = on;
- flashCount = 0;
  flashInterval = setInterval(() => {
   flashCount++;
   document.body.style.background = flashCount % 2 === 0 ? on : ""; // solid color ↔ normal, exact shade
-  if (flashCount >= 6) { clearInterval(flashInterval); document.body.style.background = ""; stopFlash(); }
- }, 250);
+  if (flashCount >= length) {
+    if (!$("settings-flash-continue").checked) {
+      clearInterval(flashInterval);
+      document.body.style.background = "";
+      stopFlash();
+    } else {
+      // Continue blinking indefinitely when "continue until reset" is checked
+      flashCount = 0;
+    }
+  }
+ }, speed);
 }
 function stopFlash() { clearInterval(flashInterval); flashInterval = null; flashCount = 0; document.body.style.background = ""; }
 function hexToRgb(hex) {
@@ -599,7 +639,7 @@ function toggle() {
  }
  save(); render();
 }
-function reset() { if (mode === 'clock') return; if (mode === 'stopwatch') { resetStopwatch(); return; } sync(); record('Reset'); deadline = null; remaining = duration; editing = false; save(); render(); }
+function reset() { if (mode === 'clock') return; if (mode === 'stopwatch') { resetStopwatch(); return; } stopFlash(); sync(); record('Reset'); deadline = null; remaining = duration; editing = false; save(); render(); }
 $('toggle').onclick = toggle; $('reset').onclick = reset;
 $('time').addEventListener('input', () => { const value = $('time').value.replace(/\D/g,'').slice(-6); digits = value; editing = true; const n = Number(value); setTime(Math.floor(n/100)*60+n%100); });
 $('time').addEventListener('focus', () => { editing = false; });
@@ -744,7 +784,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="show-time-v46">
+<script id="acswebapps-updater" data-version="show-time-v47">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
