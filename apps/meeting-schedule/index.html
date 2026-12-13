@@ -71,6 +71,10 @@
     .choices input { width:1em; min-height:0; height:1em; padding:0; margin:0; accent-color:var(--accent); }
     aside p { color:var(--muted); margin-top:12px; font-size:13px; }
     .stage { background:#252525; color:#efeeeb; aspect-ratio:16/9; border-radius:8px; overflow:auto; font-family:Georgia,"Times New Roman",serif; }
+    .logo-options { grid-column:1/-1; }
+    .logo-options input[type=range] { padding:0; }
+    .stage { position:relative; isolation:isolate; }
+    .stage::before { content:""; position:absolute; inset:14%; z-index:-1; pointer-events:none; background:var(--logo-image,none) center / contain no-repeat; opacity:var(--logo-opacity,.14); }
     .slide { padding:4.8% 4.2%; overflow-wrap:anywhere; }
     .heading { text-align:center; font-size:1.55em; font-weight:bold; line-height:1.1; }
     .day { text-align:center; font-size:.62em; margin-top:.35em; }
@@ -194,6 +198,14 @@
             <button type="button" data-ink="#fff8ea" data-paper="#183351">Navy</button>
           </div></fieldset>
           <label>Text color<input type="color" id="ink"></label><label>Background<input type="color" id="paper"></label>
+          <div class="logo-options">
+            <label>Background logo<input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>
+            <div id="logoControls" hidden>
+              <label for="opacity">Logo opacity <span id="opacityValue"></span><input id="opacity" type="range" min="5" max="35" value="14"></label>
+              <button type="button" class="add" id="removeLogo">Remove logo</button>
+            </div>
+            <p id="logoStatus" role="status"></p>
+          </div>
         </form>
       </details>
       <h2>Preview</h2><div class="stage" id="preview"></div><p>Tap the slide or press Esc to return to editing.</p>
@@ -243,20 +255,25 @@
     };
   }
   const ratios = {auto:0, wide:16/9, laptop:16/10, standard:4/3, square:1, portrait:9/16};
-  const defaults = {font:'serif', ratio:'auto', ink:'#efeeeb', paper:'#252525'};
+  const defaults = {font:'serif', ratio:'auto', ink:'#efeeeb', paper:'#252525', opacity:'14'};
   const screen = byId('screen'), library = byId('library'), picker = byId('history');
   const savedPrefix = 'meeting-schedule-saved:';
-  function normalize(draft) {
+  let logo = '', logoRequest = 0;
+  function normalize(draft, logos = []) {
     if (!draft || typeof draft.title !== 'string' || typeof draft.date !== 'string' ||
         !['none','today','custom'].includes(draft.mode) || !Array.isArray(draft.entries) ||
         !draft.entries.length || !draft.entries.every(entry => Array.isArray(entry) &&
           entry.length === 2 && entry.every(value => typeof value === 'string'))) return null;
     const style = {...defaults};
     for (const [id, value] of Object.entries(draft.style || {})) {
-      if ((id === 'font' && Object.hasOwn(fonts,value)) || (id === 'ratio' && Object.hasOwn(ratios,value)) ||
+      if ((id === 'opacity' && Number.isInteger(Number(value)) && value >= 5 && value <= 35) ||
+          (id === 'font' && Object.hasOwn(fonts,value)) || (id === 'ratio' && Object.hasOwn(ratios,value)) ||
           (['ink','paper'].includes(id) && /^#[0-9a-f]{6}$/i.test(value))) style[id] = value;
     }
-    return {title:draft.title, date:draft.date, mode:draft.mode, entries:draft.entries, style};
+    const image = Number.isInteger(draft.logo) ? logos[draft.logo] : draft.logo;
+    const logo = typeof image === 'string' && image.length <= 150000 &&
+      /^data:image\/(png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image) ? image : '';
+    return {logo, title:draft.title, date:draft.date, mode:draft.mode, entries:draft.entries, style};
   }
   let history = [], cursor = 0, lastField = null, lastEdit = 0;
   try {
@@ -264,7 +281,7 @@
     if (Array.isArray(draft?.history) && draft.history.length <= 80 &&
         Number.isInteger(draft.cursor) && draft.cursor >= 0 && draft.cursor < draft.history.length &&
         draft.history.every(step => typeof step?.label === 'string' && normalize(step.state))) {
-      history = draft.history.map(step => ({label:step.label, state:normalize(step.state)}));
+      history = draft.history.map(step => ({label:step.label, state:normalize(step.state,draft.logos || [])}));
       cursor = draft.cursor;
     } else if (normalize(draft)) history.push({label:'Previous draft', state:normalize(draft)});
   } catch (_) {}
@@ -277,7 +294,7 @@
     return row;
   }
   function values() {
-    return {title:title.value, mode:mode.value, date:date.value,
+    return {logo, title:title.value, mode:mode.value, date:date.value,
       style:Object.fromEntries(Object.keys(defaults).map(id => [id,appearance.elements.namedItem(id).value])),
       entries:Array.from(rows.children, row => [row.children[0].value, row.children[1].value])};
   }
@@ -297,6 +314,8 @@
       {weekday:'long', month:'long', day:'numeric', year:'numeric'})));
     const {style} = draft;
     const aspect = ratios[style.ratio] || (window.innerWidth / window.innerHeight);
+    stage.style.setProperty('--logo-image', draft.logo ? 'url("' + draft.logo + '")' : 'none');
+    stage.style.setProperty('--logo-opacity', Number(style.opacity) / 100);
     stage.style.backgroundColor = style.paper;
     stage.style.color = style.ink;
     stage.style.fontFamily = fonts[style.font];
@@ -362,6 +381,8 @@
     return row.querySelector('input[type="time"]').value;
   }
   function refresh() {
+    byId('logoControls').hidden = !logo;
+    byId('opacityValue').textContent = byId('opacity').value + '%';
     const times = Array.from(rows.children, startTime);
     byId('sort').hidden = times.includes('') || !times.some((time, i) => i > 0 && time < times[i - 1]);
     byId('customDate').hidden = date.disabled = mode.value !== 'custom';
@@ -413,7 +434,10 @@
   };
   function persist() {
     try {
-      localStorage.setItem(key, JSON.stringify({...history[cursor].state, history, cursor}));
+      // Store each logo once even when many edit steps share it.
+      const logos = [...new Set(history.map(step => step.state.logo).filter(Boolean))];
+      const steps = history.map(({label,state}) => ({label,state:{...state, logo:logos.indexOf(state.logo)}}));
+      localStorage.setItem(key, JSON.stringify({history:steps, cursor, logos}));
     } catch (_) {
       try {
         localStorage.setItem(key, JSON.stringify(history[cursor].state));
@@ -444,6 +468,10 @@
     refresh();
   }
   function apply(state) {
+    logoRequest++;
+    logo = state.logo || '';
+    byId('logoFile').value = '';
+    byId('logoStatus').textContent = '';
     title.value = state.title;
     title.setCustomValidity('');
     mode.value = state.mode;
@@ -524,11 +552,50 @@
   window.addEventListener('storage', event => {
     if (event.key === null || event.key.startsWith(savedPrefix)) refreshLibrary();
   });
+  byId('logoFile').onchange = async event => {
+    const field = event.target;
+    const file = field.files[0];
+    if (!file) return;
+    const request = ++logoRequest;
+    field.value = '';
+    const url = URL.createObjectURL(file);
+    byId('logoStatus').textContent = 'Preparing logo…';
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (request !== logoRequest) return;
+      const canvas = document.createElement('canvas');
+      let scale = Math.min(1, 960 / Math.max(image.naturalWidth,image.naturalHeight));
+      let encoded;
+      do {
+        canvas.width = Math.max(1,Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1,Math.round(image.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+        encoded = canvas.toDataURL('image/webp',.85);
+        scale *= .7;
+      } while (encoded.length > 150000);
+      if (!/^data:image\/(webp|png);base64,/.test(encoded)) throw Error();
+      logo = encoded;
+      record('Uploaded logo');
+      byId('logoStatus').textContent = 'Logo added.';
+    } catch (_) {
+      if (request === logoRequest) byId('logoStatus').textContent = 'Could not read this image. Try a PNG, JPEG, WebP, or SVG file.';
+    } finally { URL.revokeObjectURL(url); }
+  };
+  byId('removeLogo').onclick = () => {
+    logoRequest++;
+    logo = '';
+    record('Removed logo');
+    byId('logoFile').focus();
+    byId('logoStatus').textContent = 'Logo removed.';
+  };
   function edited(event) {
     const field = event.target;
+    if (field.type === 'file') return;
     if (field.type === 'text') field.setCustomValidity('');
     const labels = {meetingTitle:'Meeting title', mode:'Date option', date:'Meeting date',
-      font:'Font',ratio:'Slide dimensions',ink:'Text color',paper:'Background'};
+      opacity:'Logo opacity',font:'Font',ratio:'Slide dimensions',ink:'Text color',paper:'Background'};
     const index = Array.from(rows.children).indexOf(field.closest('.row'));
     const label = labels[field.name || field.id] || (field.type === 'time' ? 'Time' : 'Activity') + ' in row ' + (index + 1);
     record(label,field);
@@ -670,7 +737,7 @@
   flush();
 }());
   </script>
-<script id="acswebapps-updater" data-version="meeting-schedule-v6">
+<script id="acswebapps-updater" data-version="meeting-schedule-v7">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
