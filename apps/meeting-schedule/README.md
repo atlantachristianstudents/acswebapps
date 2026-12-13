@@ -6,7 +6,7 @@ Edit the title and time–activity rows, then select **Present**. The initial sc
 
 Use **Saved schedules** to save a named copy, reopen it, delete it, or start a blank meeting. Saving an existing name asks before replacing it. Saved copies stay on this device until deleted or browser data is cleared.
 
-Above the preview, **Display settings** shows each font in its own typeface. Choose Default, Black, White, or Navy colors, or customize the text and background separately. Fit Screen uses the available screen. The fixed options are 16:9, 16:10, 4:3, square, and portrait. The preview and presentation measure the rendered text and choose a column count that fits the activities in reading order. Tap the slide or press Escape to return to editing.
+Above the preview, **Display settings** offers ten font choices. Each label previews the same locally available typeface or fallback used on the slide. Choose Default, Black, White, or Navy colors, or customize the text and background separately. Fit Screen uses the available screen. The fixed options are 16:9, 16:10, 4:3, square, and portrait. The preview and presentation measure the rendered text and choose a column count that fits the activities in reading order. Tap the slide or press Escape to return to editing.
 
 ## Install and use offline
 

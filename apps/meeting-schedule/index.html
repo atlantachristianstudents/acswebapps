@@ -178,6 +178,12 @@
             <label><input type="radio" name="font" value="serif" checked>Georgia</label>
             <label><input type="radio" name="font" value="sans">System sans</label>
             <label><input type="radio" name="font" value="classic">Times</label>
+            <label><input type="radio" name="font" value="palatino">Palatino</label>
+            <label><input type="radio" name="font" value="baskerville">Baskerville</label>
+            <label><input type="radio" name="font" value="verdana">Verdana</label>
+            <label><input type="radio" name="font" value="trebuchet">Trebuchet</label>
+            <label><input type="radio" name="font" value="avenir">Avenir</label>
+            <label><input type="radio" name="font" value="rounded">Rounded</label>
             <label><input type="radio" name="font" value="mono">Monospace</label>
           </div></fieldset>
           <label>Slide dimensions<select id="ratio"><option value="auto">Fit screen</option><option value="wide">16:9 · Widescreen</option><option value="laptop">16:10</option><option value="standard">4:3 · Standard</option><option value="square">1:1 · Square</option><option value="portrait">9:16 · Portrait</option></select></label>
@@ -213,7 +219,15 @@
       ['11:30', "The Lord’s Table"], ['12:00', 'Announcements']
     ]
   };
-  const fonts = {serif:'Georgia,serif', sans:'system-ui,sans-serif', classic:'"Times New Roman",serif', mono:'monospace'};
+  const fonts = {
+    serif:'Georgia,serif', sans:'system-ui,sans-serif', classic:'"Times New Roman",serif', mono:'monospace',
+    palatino:'Palatino,"Palatino Linotype","Book Antiqua",serif',
+    baskerville:'Baskerville,"Baskerville Old Face","Iowan Old Style",serif',
+    verdana:'Verdana,Geneva,sans-serif',
+    trebuchet:'"Trebuchet MS","Lucida Grande",sans-serif',
+    avenir:'"Avenir Next",Avenir,"Century Gothic",sans-serif',
+    rounded:'ui-rounded,"Arial Rounded MT Bold","Trebuchet MS",sans-serif'
+  };
   const appearance = byId('appearance');
   for (const radio of appearance.elements.namedItem('font')) {
     radio.parentElement.style.fontFamily = fonts[radio.value];
@@ -656,7 +670,7 @@
   flush();
 }());
   </script>
-<script id="acswebapps-updater" data-version="meeting-schedule-v5">
+<script id="acswebapps-updater" data-version="meeting-schedule-v6">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
