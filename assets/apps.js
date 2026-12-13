@@ -59,6 +59,15 @@ window.APPS = [
     status: "live"
   },
   {
+    id: "meeting-schedule",
+    name: "Meeting Schedule",
+    description: "Create a meeting schedule and present it full-screen with an optional date.",
+    icon: "🗓",
+    iconUrl: "apps/meeting-schedule/icons/icon.svg",
+    tags: ["Presentation"],
+    status: "beta"
+  },
+  {
     id: "show-time",
     name: "Show Time",
     description: "A minimal full-screen timer, clock, and stopwatch. Use keyboard controls and keep a private session history.",

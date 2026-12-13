@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Meeting Schedule — ACS Web Apps</title>
+  <meta name="description" content="Create a meeting schedule and present it full-screen with an optional date.">
+  <meta name="theme-color" content="#304e43" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="manifest.webmanifest">
+  <script>
+    // Offline support: cache the app with sw.js (see README).
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      });
+    }
+  </script>
+  <style>
+    :root { color-scheme: light; --bg:#f8f7f3; --surface:#fffefa; --text:#252c28; --muted:#58655f; --line:#cdd2ca; --accent:#304e43; --on-accent:#fff; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { color-scheme:dark; --bg:#191d1a; --surface:#252b27; --text:#efefe8; --muted:#b3beb5; --line:#49554c; --accent:#bed6bd; --on-accent:#183026; }
+    }
+    :root[data-theme="dark"] { color-scheme:dark; --bg:#191d1a; --surface:#252b27; --text:#efefe8; --muted:#b3beb5; --line:#49554c; --accent:#bed6bd; --on-accent:#183026; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif; }
+    main { max-width:1280px; margin:auto; padding:clamp(18px,4vw,64px) clamp(16px,4vw,64px) 80px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:22px; border-bottom:1px solid var(--line); }
+    h1,h2,p { margin:0; }
+    h1 { display:flex; align-items:center; gap:12px; font:600 clamp(22px,3vw,36px)/1.1 Georgia,serif; letter-spacing:-.035em; }
+    h1 img { width:36px; }
+    h2 { font:600 24px/1.3 Georgia,serif; margin-bottom:16px; }
+    button,input,select { font:inherit; color:inherit; }
+    button { cursor:pointer; }
+    input,select { width:100%; min-width:0; min-height:42px; padding:8px 10px; background:var(--surface); border:1px solid var(--line); border-radius:6px; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+    .primary,.add { min-height:44px; border-radius:7px; font-weight:600; padding:8px 16px; }
+    .primary { background:var(--accent); border:0; color:var(--on-accent); }
+    .workspace { display:grid; grid-template-columns:minmax(330px, .86fr) minmax(0,1.14fr); gap:clamp(24px,4vw,60px); padding-top:30px; align-items:start; }
+    label,.labels { display:block; font-size:13px; font-weight:650; color:var(--muted); }
+    label input,label select { display:block; margin-top:5px; font-size:16px; font-weight:400; color:var(--text); }
+    .dates { display:flex; gap:10px; margin:14px 0 28px; }
+    .dates label { flex:1; min-width:0; }
+    .row,.labels { display:grid; grid-template-columns: minmax(106px,7.5rem) minmax(0,1fr) 32px; align-items:center; gap:8px; margin-bottom:8px; }
+    .remove { border:0; background:transparent; color:var(--muted); height:42px; font-size:22px; }
+    .add { margin-top:4px; background:transparent; color:var(--accent); border:1px solid var(--line); }
+    .tools { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-top:14px; }
+    .tools button,summary { color:var(--accent); }
+    .tools button { background:transparent; border:1px solid var(--line); padding:6px 10px; border-radius:6px; min-height:36px; }
+    button:disabled { opacity:.45; cursor:default; }
+    .panel { margin-top:12px; border-bottom:1px solid var(--line); padding:0 0 12px; }
+    .panel summary { cursor:pointer; font-weight:600; }
+    .options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:12px; margin-top:12px; }
+    input[type=color] { height:42px; padding:4px; }
+    .tools label { display:flex; align-items:center; gap:6px; min-width:0; }
+    .tools select { margin:0; max-width:15em; }
+    #installApp { margin-left:auto; }
+    #message { font-size:14px; color:var(--muted); margin-top:8px; }
+    #screen { position:fixed; inset:0; display:grid; place-items:center; background:black; }
+    aside { position:sticky; top:20px; }
+    aside p { color:var(--muted); margin-top:12px; font-size:13px; }
+    .stage { background:#252525; color:#efeeeb; aspect-ratio:16/9; border-radius:8px; overflow:auto; font-family:Georgia,"Times New Roman",serif; }
+    .slide { padding:4.8% 4.2%; overflow-wrap:anywhere; }
+    .heading { text-align:center; font-size:1.55em; font-weight:bold; line-height:1.1; }
+    .day { text-align:center; font-size:.62em; margin-top:.35em; }
+    .columns { margin-top:1.15em; display:grid; column-gap:4%; }
+    .entry { display:flex; align-items:baseline; gap:.22em; line-height:1.1; margin-bottom:.25em; }
+    .entry time { white-space:nowrap; }
+    .columns > div { min-width:0; }
+    body.presenting { overflow:hidden; }
+    .presenting #editor,.presenting .acswebapps-help,.presenting #acswebapps-directory-home { display:none!important; }
+    #audience { aspect-ratio:auto; border-radius:0; outline:0; }
+    @media(max-width:780px) { .workspace { grid-template-columns:1fr; } aside { position:static; } }
+    @media(max-width:430px) { h1 img { width:28px; } h1 { gap:7px; } .primary { padding:8px 12px; } }
+    .acswebapps-help { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 1000; background: var(--bg, Canvas); border-radius: 50%; display: inline-block; font: 14px/1.5 system-ui, sans-serif; color: inherit; }
+    .acswebapps-help > summary { display: block; list-style: none; cursor: pointer; border: 1px solid currentColor; border-radius: 50%; width: 32px; height: 32px; line-height: 30px; text-align: center; box-sizing: border-box; }
+    .acswebapps-help > summary::-webkit-details-marker { display: none; }
+    .acswebapps-help > nav { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 1000; width: 240px; max-width: calc(100vw - 64px); box-sizing: border-box; padding: 12px; border: 1px solid currentColor; border-radius: 8px; background: var(--bg, Canvas); color: inherit; white-space: normal; box-shadow: 0 4px 16px #0002; }
+  </style>
+
+<style id="acswebapps-no-pinch-style">html{touch-action:pan-x pan-y}</style>
+<script id="acswebapps-no-pinch">
+// Keep browser pinch zoom from interfering with app gestures; preserve single-finger scrolling.
+(function () {
+  function preventPinch(event) { if (event.cancelable) event.preventDefault(); }
+  document.addEventListener('gesturestart', preventPinch, { passive: false });
+  document.addEventListener('gesturechange', preventPinch, { passive: false });
+  document.addEventListener('touchmove', function (event) {
+    if (event.touches.length > 1) preventPinch(event);
+  }, { passive: false });
+  document.addEventListener('wheel', function (event) {
+    if (event.ctrlKey) preventPinch(event);
+  }, { passive: false });
+}());
+</script>
+
+<style id="acswebapps-update-style">
+.acs-update{margin-top:14px;padding-top:12px;border-top:1px solid currentColor;white-space:normal;font:13px/1.5 system-ui,sans-serif;letter-spacing:normal;text-transform:none;text-align:left}
+.acs-update [data-acs-update-button]{display:inline-block;min-height:44px;max-width:100%;border:1px solid currentColor;border-radius:8px;padding:8px 12px;background:transparent;color:inherit;font:600 13px system-ui,sans-serif;cursor:pointer;letter-spacing:normal;text-transform:none}
+.acs-update [data-acs-update-button]:disabled{opacity:.55;cursor:wait}
+.acs-update [data-acs-update-button]:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.acs-update p{margin:6px 0 0!important;color:inherit!important;font:12px/1.5 system-ui,sans-serif;letter-spacing:normal;text-transform:none;overflow-wrap:anywhere}
+.acs-update-note{opacity:.8}
+[data-acs-update-status]:empty{display:none}
+.update-row.acs-update{margin-top:0;padding-top:2px;border-top:0;font:inherit}
+.update-row.acs-update p{margin:0!important}
+</style>
+<style id="acswebapps-directory-home-style">
+#acswebapps-directory-home {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 32;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #80848a;
+  border-radius: 999px;
+  background: #f8fafc;
+  color: #1f2937;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .18);
+  font: 600 13px/1 system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer !important;
+}
+@media (prefers-color-scheme: dark) {
+  #acswebapps-directory-home { background: #20242b; color: #f8fafc; }
+}
+#acswebapps-directory-home:hover { text-decoration: underline; }
+#acswebapps-directory-home:focus-visible { outline: 2px solid #527dff; outline-offset: 3px; }
+:fullscreen #acswebapps-directory-home { display: none; }
+:-webkit-full-screen #acswebapps-directory-home { display: none; }
+</style>
+</head>
+<body>
+<main id="editor">
+  <header><h1><img src="icons/icon.svg" alt="">Meeting Schedule</h1><button class="primary" form="schedule" id="present"><span aria-hidden="true">▷</span> Present</button></header>
+  <div class="tools"><button id="undo" type="button">Undo</button><button id="redo" type="button">Redo</button>
+    <label>History <select id="history"></select></label><button type="button" id="installApp">Install app</button>
+  </div>
+  <details class="panel"><summary>Saved schedules</summary>
+    <div class="options"><label>Save as<input id="saveName" placeholder="Schedule name"></label><label>Saved on this device<select id="library"></select></label></div>
+    <div class="tools"><button id="save">Save schedule</button><button id="open">Open selected</button><button id="deleteSaved">Delete selected</button><button id="newSchedule">New schedule</button></div>
+  </details>
+  <p role="status" id="message"></p>
+  <div class="workspace">
+    <form id="schedule">
+      <label>Meeting title<input id="meetingTitle" required></label>
+      <div class="dates">
+        <label>Date<select id="mode"><option value="none">None</option><option value="today">Today</option><option value="custom">Choose date</option></select></label>
+        <label id="customDate" hidden>Meeting date<input id="date" type="date" disabled required></label>
+      </div>
+      <h2>Activities</h2>
+      <div class="labels" aria-hidden="true"><span>Time</span><span>Activity</span></div>
+      <div id="rows"></div>
+      <button class="add" type="button" id="add">+ Add activity</button>
+      <button class="add" type="button" id="sort" hidden>Sort by time</button>
+    </form>
+    <aside><h2>Preview</h2><div class="stage" id="preview"></div><p>Tap the slide or press Esc to return to editing.</p>
+      <details class="panel"><summary>Display settings</summary>
+        <div class="options" id="appearance">
+          <label>Font<select id="font"><option value="serif">Georgia</option><option value="sans">System sans</option><option value="classic">Times</option><option value="mono">Monospace</option></select></label>
+          <label>Slide dimensions<select id="ratio"><option value="auto">Fit screen</option><option value="wide">16:9 · Widescreen</option><option value="laptop">16:10</option><option value="standard">4:3 · Standard</option><option value="square">1:1 · Square</option><option value="portrait">9:16 · Portrait</option></select></label>
+          <label>Text color<input type="color" id="ink"></label><label>Background<input type="color" id="paper"></label>
+        </div>
+      </details></aside>
+  </div>
+</main>
+<div id="screen" hidden><div class="stage" id="audience" role="region" aria-label="Meeting presentation" tabindex="-1"></div></div>
+<template id="rowTemplate"><div class="row"><input type="time" required aria-label="Time"><input required aria-label="Activity"><button type="button" class="remove" aria-label="Remove activity">×</button></div></template>
+<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Meeting Schedule is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
+
+<script>
+(() => {
+  const byId = id => document.getElementById(id);
+  const form = byId('schedule'), rows = byId('rows'), title = byId('meetingTitle');
+  const mode = byId('mode'), date = byId('date'), audience = byId('audience');
+  const key = 'meeting-schedule-draft-v1';
+  const initial = {
+    title: 'Meeting Schedule', mode: 'none', date: '',
+    entries: [
+      ['10:00', 'Singing & Welcome'], ['10:15', 'Opening Word'],
+      ['10:20', 'Prophesying'], ['10:45', 'Closing Word'],
+      ['10:50', 'Special Announcement'], ['11:15', 'Introductions & Break'],
+      ['11:30', "The Lord’s Table"], ['12:00', 'Announcements']
+    ]
+  };
+  const fonts = {serif:'Georgia,serif', sans:'system-ui,sans-serif', classic:'"Times New Roman",serif', mono:'monospace'};
+  const ratios = {auto:0, wide:16/9, laptop:16/10, standard:4/3, square:1, portrait:9/16};
+  const defaults = {font:'serif', ratio:'auto', ink:'#efeeeb', paper:'#252525'};
+  const screen = byId('screen'), library = byId('library'), picker = byId('history');
+  const savedPrefix = 'meeting-schedule-saved:';
+  function normalize(draft) {
+    if (!draft || typeof draft.title !== 'string' || typeof draft.date !== 'string' ||
+        !['none','today','custom'].includes(draft.mode) || !Array.isArray(draft.entries) ||
+        !draft.entries.length || !draft.entries.every(entry => Array.isArray(entry) &&
+          entry.length === 2 && entry.every(value => typeof value === 'string'))) return null;
+    const style = {...defaults};
+    for (const [id, value] of Object.entries(draft.style || {})) {
+      if ((id === 'font' && Object.hasOwn(fonts,value)) || (id === 'ratio' && Object.hasOwn(ratios,value)) ||
+          (['ink','paper'].includes(id) && /^#[0-9a-f]{6}$/i.test(value))) style[id] = value;
+    }
+    return {title:draft.title, date:draft.date, mode:draft.mode, entries:draft.entries, style};
+  }
+  let history = [], cursor = 0, lastField = null, lastEdit = 0;
+  try {
+    const draft = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(draft?.history) && draft.history.length <= 80 &&
+        Number.isInteger(draft.cursor) && draft.cursor >= 0 && draft.cursor < draft.history.length &&
+        draft.history.every(step => typeof step?.label === 'string' && normalize(step.state))) {
+      history = draft.history.map(step => ({label:step.label, state:normalize(step.state)}));
+      cursor = draft.cursor;
+    } else if (normalize(draft)) history.push({label:'Previous draft', state:normalize(draft)});
+  } catch (_) {}
+  if (!history.length) history.push({label:'Initial schedule', state:normalize(initial)});
+  function appendRow(time = '', activity = '') {
+    const row = byId('rowTemplate').content.firstElementChild.cloneNode(true);
+    row.children[0].value = time;
+    row.children[1].value = activity;
+    rows.append(row);
+    return row;
+  }
+  function values() {
+    return {title:title.value, mode:mode.value, date:date.value,
+      style:Object.fromEntries(Object.keys(defaults).map(id => [id,byId(id).value])),
+      entries:Array.from(rows.children, row => [row.children[0].value, row.children[1].value])};
+  }
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+  function draw(stage) {
+    const draft = values();
+    const slide = element('div','slide');
+    slide.append(element('div','heading',draft.title));
+    const day = draft.mode === 'today' ? new Date() :
+      draft.mode === 'custom' && draft.date ? new Date(draft.date + 'T12:00:00') : null;
+    if (day) slide.append(element('div','day',day.toLocaleDateString(undefined,
+      {weekday:'long', month:'long', day:'numeric', year:'numeric'})));
+    const {style} = draft;
+    const aspect = ratios[style.ratio] || (window.innerWidth / window.innerHeight);
+    stage.style.backgroundColor = style.paper;
+    stage.style.color = style.ink;
+    stage.style.fontFamily = fonts[style.font];
+    if (stage === audience) {
+      const width = Math.min(screen.clientWidth, screen.clientHeight * (ratios[style.ratio] || screen.clientWidth / screen.clientHeight));
+      stage.style.width = width + 'px';
+      stage.style.height = (ratios[style.ratio] ? width / aspect : screen.clientHeight) + 'px';
+    } else {
+      stage.style.aspectRatio = String(aspect);
+      stage.style.maxWidth = 'min(100%, ' + 70 * aspect + 'vh)';
+    }
+    const columns = element('div','columns');
+    const entries = draft.entries.map(([time, activity]) => {
+      const entry = element('div','entry');
+      if (time) {
+        const [hour, minute] = time.split(':');
+        const clock = element('time','',(Number(hour) % 12 || 12) + ':' + minute + ' –');
+        clock.dateTime = time;
+        entry.append(clock);
+      }
+      entry.append(element('span','',activity));
+      return entry;
+    });
+    slide.append(columns);
+    stage.replaceChildren(slide);
+    // Measure actual wrapped rows at each column width. Fill down each column
+    // in reading order, keeping every time attached to its complete activity.
+    const width = stage.clientWidth, height = stage.clientHeight;
+    let bestSize = 0, bestCount = 1;
+    function layout(count, size) {
+      slide.style.fontSize = size + 'px';
+      columns.style.gridTemplateColumns = 'repeat(' + count + ',minmax(0,1fr))';
+      const groups = Array.from({length:count}, () => element('div',''));
+      columns.replaceChildren(...groups);
+      groups[0].append(...entries);
+      const available = height - (columns.offsetTop - slide.offsetTop) - parseFloat(getComputedStyle(slide).paddingBottom);
+      const heights = entries.map(node => node.getBoundingClientRect().height + size * .25);
+      let column = 0, used = 0;
+      for (let i = 0; i < entries.length; i++) {
+        if (used && used + heights[i] > available && column < count - 1) {
+          column++;
+          used = 0;
+        }
+        if (column) groups[column].append(entries[i]);
+        used += heights[i];
+      }
+      return slide.offsetHeight <= height + 1 && slide.scrollWidth <= width + 1;
+    }
+    const maxCount = Math.min(entries.length, 6);
+    for (let count = 1; count <= maxCount; count++) {
+      let low = bestSize, high = Math.min(width / (count * 8), height * .095);
+      if (high <= low || (low && !layout(count, low))) continue;
+      while (high - low > .15) {
+        const mid = (low + high) / 2;
+        if (layout(count,mid)) low = mid;
+        else high = mid;
+      }
+      if (low > bestSize + .15) { bestSize = low; bestCount = count; }
+    }
+    layout(bestCount, Math.max(stage === audience ? 14 : 4, bestSize));
+  }
+  function startTime(row) {
+    return row.querySelector('input[type="time"]').value;
+  }
+  function refresh() {
+    const times = Array.from(rows.children, startTime);
+    byId('sort').hidden = times.includes('') || !times.some((time, i) => i > 0 && time < times[i - 1]);
+    byId('customDate').hidden = date.disabled = mode.value !== 'custom';
+    draw(screen.hidden ? byId('preview') : audience);
+  }
+  function finish() {
+    if (screen.hidden) return;
+    screen.hidden = true;
+    document.body.classList.remove('presenting');
+    if (document.fullscreenElement === screen) document.exitFullscreen().catch(() => {});
+    refresh();
+    byId('present').focus();
+  }
+  function message(text) { byId('message').textContent = text; }
+  const installButton = byId('installApp');
+  const standalone = matchMedia('(display-mode: standalone)');
+  let installPrompt = null;
+  function updateInstallButton() {
+    installButton.hidden = standalone.matches || navigator.standalone === true;
+  }
+  updateInstallButton();
+  standalone.addEventListener?.('change',updateInstallButton);
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+  });
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    installButton.hidden = true;
+    message('Meeting Schedule is installed.');
+  });
+  installButton.onclick = async () => {
+    if (installPrompt) {
+      const prompt = installPrompt;
+      installPrompt = null;
+      try {
+        await prompt.prompt();
+        await prompt.userChoice;
+        return;
+      } catch (_) {}
+    }
+    const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (location.protocol === 'file:') message('Open this app from its website to install it.');
+    else if (appleMobile) message('In Safari, choose Share → Add to Home Screen, then Add.');
+    else if (/Macintosh.*Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent)) {
+      message('In Safari, choose File → Add to Dock.');
+    } else message('Look for Install app or Add to Home Screen in your browser menu. If unavailable, open this page in Chrome or Edge.');
+  };
+  function persist() {
+    try {
+      localStorage.setItem(key, JSON.stringify({...history[cursor].state, history, cursor}));
+    } catch (_) {
+      try {
+        localStorage.setItem(key, JSON.stringify(history[cursor].state));
+        message('Draft saved. Edit history is available for this session only.');
+      } catch (_) { message('Browser storage is unavailable. This draft is only available in this tab.'); }
+    }
+  }
+  function historyControls() {
+    picker.replaceChildren(...history.map((step,i) => new Option((i + 1) + '. ' + step.label, i)).reverse());
+    picker.value = String(cursor);
+    byId('undo').disabled = cursor === 0;
+    byId('redo').disabled = cursor === history.length - 1;
+  }
+  function record(label, field = null) {
+    const now = Date.now();
+    const step = {label, state:values()};
+    if (field && field === lastField && now - lastEdit < 1200 && cursor === history.length - 1) {
+      history[cursor] = step;
+    } else {
+      history.splice(cursor + 1, Infinity, step);
+      if (history.length > 80) history.shift();
+      cursor = history.length - 1;
+    }
+    lastField = field;
+    lastEdit = now;
+    persist();
+    historyControls();
+    refresh();
+  }
+  function apply(state) {
+    title.value = state.title;
+    title.setCustomValidity('');
+    mode.value = state.mode;
+    date.value = state.date;
+    for (const id of Object.keys(defaults)) byId(id).value = state.style[id];
+    rows.replaceChildren();
+    state.entries.forEach(entry => appendRow(...entry));
+  }
+  function restore(index) {
+    if (!history[index] || index === cursor) return;
+    const active = document.activeElement;
+    const rowIndex = Array.from(rows.children).indexOf(active.closest('.row'));
+    const cellIndex = rowIndex < 0 ? -1 : Array.from(rows.children[rowIndex].children).indexOf(active);
+    cursor = index;
+    lastField = null;
+    apply(history[index].state);
+    historyControls();
+    refresh();
+    persist();
+    if (rowIndex >= 0) rows.children[Math.min(rowIndex,rows.children.length - 1)].children[cellIndex]?.focus();
+  }
+  function refreshLibrary(selected = library.value) {
+    let names = [];
+    try {
+      names = Object.keys(localStorage).filter(k => k.startsWith(savedPrefix))
+        .map(k => k.slice(savedPrefix.length)).sort((a,b) => a.localeCompare(b));
+    } catch (_) {}
+    library.replaceChildren(...names.map(name => new Option(name,name)));
+    if (names.includes(selected)) library.value = selected;
+    if (!names.length) library.add(new Option('No saved schedules',''));
+    for (const id of ['library','open','deleteSaved']) byId(id).disabled = !names.length;
+  }
+  apply(history[cursor].state);
+  refresh();
+  historyControls();
+  refreshLibrary();
+  byId('undo').onclick = () => restore(cursor - 1);
+  byId('redo').onclick = () => restore(cursor + 1);
+  picker.onchange = () => restore(Number(picker.value));
+  byId('save').onclick = () => {
+    const name = byId('saveName').value.trim() || title.value.trim();
+    if (!name) { message('Enter a name for this schedule.'); byId('saveName').focus(); return; }
+    try {
+      if (localStorage.getItem(savedPrefix + name) !== null && !confirm('Replace the saved schedule “' + name + '”?')) return;
+      localStorage.setItem(savedPrefix + name,JSON.stringify(values()));
+      byId('saveName').value = name;
+      refreshLibrary(name);
+      message('Saved “' + name + '” on this device.');
+    } catch (_) { message('Could not save this schedule. Check available browser storage.'); }
+  };
+  byId('open').onclick = () => {
+    const name = library.value;
+    try {
+      const state = normalize(JSON.parse(localStorage.getItem(savedPrefix + name)));
+      if (!state) throw Error();
+      apply(state);
+      byId('saveName').value = name;
+      record('Opened ' + name);
+      message('Opened “' + name + '”.');
+    } catch (_) { refreshLibrary(); message('This saved schedule could not be opened.'); }
+  };
+  byId('deleteSaved').onclick = () => {
+    const name = library.value;
+    if (!confirm('Delete “' + name + '” from saved schedules?')) return;
+    try {
+      localStorage.removeItem(savedPrefix + name);
+      refreshLibrary();
+      message('Deleted “' + name + '” from saved schedules.');
+    } catch (_) { message('Could not delete the saved schedule.'); }
+  };
+  byId('newSchedule').onclick = () => {
+    apply({...initial,title:'',entries:[['','']],style:defaults});
+    byId('saveName').value = '';
+    record('New schedule');
+    title.focus();
+    message('');
+  };
+  window.addEventListener('storage', event => {
+    if (event.key === null || event.key.startsWith(savedPrefix)) refreshLibrary();
+  });
+  function edited(event) {
+    const field = event.target;
+    if (field.type === 'text') field.setCustomValidity('');
+    const labels = {meetingTitle:'Meeting title', mode:'Date option', date:'Meeting date',
+      font:'Font',ratio:'Slide dimensions',ink:'Text color',paper:'Background'};
+    const index = Array.from(rows.children).indexOf(field.closest('.row'));
+    const label = labels[field.id] || (field.type === 'time' ? 'Time' : 'Activity') + ' in row ' + (index + 1);
+    record(label,field);
+  }
+  document.addEventListener('focusout', () => { lastField = null; });
+  form.addEventListener('input',edited);
+  byId('appearance').addEventListener('input',edited);
+  document.addEventListener('keydown', event => {
+    if (!screen.hidden || !(event.ctrlKey || event.metaKey) || event.altKey ||
+        event.target === byId('saveName') || event.isComposing) return;
+    const key = event.key.toLowerCase();
+    if (key !== 'z' && key !== 'y') return;
+    event.preventDefault();
+    restore(cursor + (key === 'y' || event.shiftKey ? 1 : -1));
+  });
+  byId('add').onclick = () => {
+    appendRow().firstElementChild.focus();
+    record('Added activity');
+  };
+  byId('sort').onclick = () => {
+    const ordered = Array.from(rows.children).sort((a, b) => startTime(a).localeCompare(startTime(b)));
+    rows.append(...ordered);
+    record('Sorted by time');
+    byId('add').focus();
+  };
+  rows.onclick = event => {
+    const row = event.target.closest('.remove')?.parentElement;
+    if (!row) return;
+    const next = row.nextElementSibling || row.previousElementSibling || appendRow();
+    row.remove();
+    next.firstElementChild.focus();
+    record('Removed activity');
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    for (const field of [title, ...rows.querySelectorAll('input:not([type])')]) {
+      if (!field.value.trim()) {
+        field.setCustomValidity('Enter a title or activity.');
+        field.reportValidity();
+        return;
+      }
+    }
+    screen.hidden = false;
+    document.body.classList.add('presenting');
+    draw(audience);
+    audience.focus();
+    screen.requestFullscreen?.().catch(() => {});
+  };
+  screen.onclick = finish;
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') finish(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) finish(); });
+  window.addEventListener('resize', () => refresh());
+})();
+</script>
+<script id="acswebapps-usage">
+// ACS Web Apps usage counts: keep this self-contained copy in each app in sync.
+(function () {
+  "use strict";
+  var app = "meeting-schedule";
+  var endpoint = "https://atlantachristianstudents.goatcounter.com/count";
+  if (!/^https?:$/.test(location.protocol) ||
+      /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ||
+      navigator.webdriver || navigator.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+
+  // Each tab owns its queue, avoiding duplicate sends from other open tabs.
+  // Storage failure must never prevent an app from opening.
+  var key = "acswebapps-usage-v1:" + app, queue = [], sending = false, retry = null;
+  var opened = false, installed = false, lifetime = 7 * 24 * 60 * 60 * 1000;
+  try {
+    var saved = JSON.parse(sessionStorage.getItem(key) || "[]");
+    if (Array.isArray(saved)) queue = saved.filter(function (item) {
+      return item && /^(open|installed-open|install)$/.test(item.event) &&
+        typeof item.time === "number" && item.time <= Date.now() && Date.now() - item.time < lifetime;
+    }).slice(-100);
+  } catch (_) {}
+  function save() {
+    try {
+      if (queue.length) sessionStorage.setItem(key, JSON.stringify(queue));
+      else sessionStorage.removeItem(key);
+    } catch (_) {}
+  }
+  function record(event) {
+    queue.push({ event: event, time: Date.now() });
+    queue = queue.slice(-100);
+    save();
+    flush();
+  }
+  function flush() {
+    if (sending || !queue.length || navigator.onLine === false) return;
+    if (retry) { clearTimeout(retry); retry = null; }
+    while (queue.length && Date.now() - queue[0].time >= lifetime) queue.shift();
+    save();
+    if (!queue.length) return;
+    sending = true;
+    var item = queue[0], pixel = new Image(), timer;
+    function finish(ok) {
+      if (!pixel) return;
+      clearTimeout(timer);
+      pixel.onload = pixel.onerror = null;
+      pixel = null;
+      sending = false;
+      if (ok) {
+        var index = queue.indexOf(item);
+        if (index !== -1) queue.splice(index, 1);
+        save();
+        flush();
+      } else if (document.visibilityState === "visible") {
+        retry = setTimeout(function () { retry = null; flush(); }, 60000);
+      }
+    }
+    pixel.onload = function () { finish(true); };
+    pixel.onerror = function () { finish(false); };
+    pixel.referrerPolicy = "no-referrer";
+    timer = setTimeout(function () { finish(false); }, 15000);
+    // Fixed event paths only: never include location, document title, or user content.
+    pixel.src = endpoint + "?p=" + encodeURIComponent("apps/" + app + "/" + item.event) +
+      "&t=" + encodeURIComponent(app + " " + item.event) + "&e=1&r=&rnd=" + Math.random();
+  }
+  function open() {
+    if (opened || document.visibilityState !== "visible") return;
+    opened = true;
+    record("open");
+    if (navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia("(display-mode: standalone), (display-mode: minimal-ui)").matches)) {
+      record("installed-open");
+    }
+  }
+  window.addEventListener("appinstalled", function () {
+    if (installed) return;
+    installed = true;
+    record("install");
+  });
+  window.addEventListener("online", flush);
+  document.addEventListener("visibilitychange", function () {
+    open();
+    if (document.visibilityState === "visible") flush();
+  });
+  open();
+  flush();
+}());
+  </script>
+<script id="acswebapps-updater" data-version="meeting-schedule-v4">
+// Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
+(function () {
+  'use strict';
+  const pageVersion = document.currentScript.dataset.version;
+  let busy = false;
+  function report(message) {
+    document.querySelectorAll('[data-acs-update-status]').forEach(node => { node.textContent = message; });
+  }
+  function deadline(task, milliseconds) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error('The update check timed out. Please try again.')), milliseconds);
+      Promise.resolve(task).then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+    });
+  }
+  function activate(worker) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => finish(Error('The update could not finish installing. Please try again.')), 30000);
+      function finish(error) {
+        clearTimeout(timer);
+        worker.removeEventListener('statechange', inspect);
+        if (error) reject(error); else resolve();
+      }
+      function inspect() {
+        if (worker.state === 'redundant') finish(Error('The update did not install. Please try again.'));
+        else if (worker.state === 'activated') finish();
+        else if (worker.state === 'installed') {
+          try { worker.postMessage({ type: 'ACS_SKIP_WAITING' }); } catch (error) { finish(error); }
+        }
+      }
+      worker.addEventListener('statechange', inspect);
+      inspect();
+    });
+  }
+  function versionOf(worker) {
+    return new Promise((resolve, reject) => {
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => finish(Error('Could not verify the app version. Please try again.')), 5000);
+      function finish(error, value) {
+        clearTimeout(timer);
+        channel.port1.close();
+        if (error) reject(error); else resolve(value);
+      }
+      channel.port1.onmessage = event => {
+        const version = event.data && event.data.version;
+        if (typeof version !== 'string' || !/^.+-v\d+$/.test(version)) finish(Error('The app returned an invalid update version.'));
+        else finish(null, version);
+      };
+      try { worker.postMessage({ type: 'ACS_GET_VERSION' }, [channel.port2]); } catch (error) { finish(error); }
+    });
+  }
+  async function check() {
+    if (busy) return;
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) {
+      report('Updates are available from the website or installed app.'); return;
+    }
+    if (navigator.onLine === false) { report('You’re offline. Connect to the internet and try again.'); return; }
+    busy = true;
+    document.querySelectorAll('[data-acs-update-button]').forEach(button => { button.disabled = true; });
+    report('Checking for updates…');
+    try {
+      const registration = await deadline(navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }), 20000);
+      await deadline(registration.update(), 20000);
+      const candidate = registration.installing || registration.waiting;
+      if (candidate) { report('Downloading update…'); await activate(candidate); }
+      const worker = registration.active || navigator.serviceWorker.controller;
+      if (!worker) throw Error('No active app version was found. Please reload and try again.');
+      const version = await versionOf(worker);
+      if (version !== pageVersion) { report('Update ready. Restarting…'); location.reload(); }
+      else report('This app is up to date.');
+    } catch (error) {
+      report(error.message && /update|version|install|reload/i.test(error.message)
+        ? error.message : 'Could not check for updates. Check your connection and try again.');
+    } finally {
+      busy = false;
+      document.querySelectorAll('[data-acs-update-button]').forEach(button => { button.disabled = false; });
+    }
+  }
+  // Some apps dismiss help on any click/key. Keep updater interactions inside help.
+  document.addEventListener('pointerdown', event => {
+    if (event.target.closest('[data-acs-update]')) event.stopPropagation();
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' && event.target.closest('[data-acs-update]')) event.stopPropagation();
+  }, true);
+  document.addEventListener('click', event => {
+    if (!event.target.closest('[data-acs-update-button]')) return;
+    event.preventDefault(); event.stopPropagation(); check();
+  }, true);
+}());
+</script>
+<script id="acswebapps-directory-navigation">
+// Keep this self-contained so an app can also be hosted on its own.
+(function () {
+  "use strict";
+  if (window.top !== window || !/^https?:$/.test(location.protocol)) return;
+
+  const folder = new URL("./", location.href).pathname;
+  try {
+    if (sessionStorage.getItem("acswebapps-directory-launch") !== folder) return;
+  } catch (error) {
+    return;
+  }
+
+  const home = document.createElement("a");
+  home.id = "acswebapps-directory-home";
+  home.href = "../../";
+  home.textContent = "← Home";
+  home.setAttribute("aria-label", "Back to ACS Web Apps home");
+  // Preserve Enter activation when the app has document-wide keyboard shortcuts.
+  home.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.stopPropagation();
+  });
+  document.body.appendChild(home);
+}());
+</script>
+</body>
+</html>
