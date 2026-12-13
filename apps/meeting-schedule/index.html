@@ -62,6 +62,13 @@
     #message { font-size:14px; color:var(--muted); margin-top:8px; }
     #screen { position:fixed; inset:0; display:grid; place-items:center; background:black; }
     aside { position:sticky; top:20px; }
+    aside .panel { margin:0 0 18px; }
+    .choices { grid-column:1/-1; border:0; margin:0; padding:0; min-width:0; }
+    .choices legend { padding:0; color:var(--muted); font:650 13px system-ui,sans-serif; }
+    .choices div { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
+    .choices label,.choices button { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; min-height:38px; border:1px solid var(--line); border-radius:6px; font-size:16px; font-weight:400; }
+    .choices label { cursor:pointer; background:var(--surface); color:var(--text); }
+    .choices input { width:1em; min-height:0; height:1em; padding:0; margin:0; accent-color:var(--accent); }
     aside p { color:var(--muted); margin-top:12px; font-size:13px; }
     .stage { background:#252525; color:#efeeeb; aspect-ratio:16/9; border-radius:8px; overflow:auto; font-family:Georgia,"Times New Roman",serif; }
     .slide { padding:4.8% 4.2%; overflow-wrap:anywhere; }
@@ -164,14 +171,27 @@
       <button class="add" type="button" id="add">+ Add activity</button>
       <button class="add" type="button" id="sort" hidden>Sort by time</button>
     </form>
-    <aside><h2>Preview</h2><div class="stage" id="preview"></div><p>Tap the slide or press Esc to return to editing.</p>
+    <aside>
       <details class="panel"><summary>Display settings</summary>
-        <div class="options" id="appearance">
-          <label>Font<select id="font"><option value="serif">Georgia</option><option value="sans">System sans</option><option value="classic">Times</option><option value="mono">Monospace</option></select></label>
+        <form class="options" id="appearance">
+          <fieldset class="choices"><legend>Font</legend><div>
+            <label><input type="radio" name="font" value="serif" checked>Georgia</label>
+            <label><input type="radio" name="font" value="sans">System sans</label>
+            <label><input type="radio" name="font" value="classic">Times</label>
+            <label><input type="radio" name="font" value="mono">Monospace</label>
+          </div></fieldset>
           <label>Slide dimensions<select id="ratio"><option value="auto">Fit screen</option><option value="wide">16:9 · Widescreen</option><option value="laptop">16:10</option><option value="standard">4:3 · Standard</option><option value="square">1:1 · Square</option><option value="portrait">9:16 · Portrait</option></select></label>
+          <fieldset class="choices"><legend>Color presets</legend><div id="presets">
+            <button type="button" data-ink="#efeeeb" data-paper="#252525">Default</button>
+            <button type="button" data-ink="#ffffff" data-paper="#000000">Black</button>
+            <button type="button" data-ink="#171717" data-paper="#ffffff">White</button>
+            <button type="button" data-ink="#fff8ea" data-paper="#183351">Navy</button>
+          </div></fieldset>
           <label>Text color<input type="color" id="ink"></label><label>Background<input type="color" id="paper"></label>
-        </div>
-      </details></aside>
+        </form>
+      </details>
+      <h2>Preview</h2><div class="stage" id="preview"></div><p>Tap the slide or press Esc to return to editing.</p>
+    </aside>
   </div>
 </main>
 <div id="screen" hidden><div class="stage" id="audience" role="region" aria-label="Meeting presentation" tabindex="-1"></div></div>
@@ -194,6 +214,20 @@
     ]
   };
   const fonts = {serif:'Georgia,serif', sans:'system-ui,sans-serif', classic:'"Times New Roman",serif', mono:'monospace'};
+  const appearance = byId('appearance');
+  for (const radio of appearance.elements.namedItem('font')) {
+    radio.parentElement.style.fontFamily = fonts[radio.value];
+  }
+  for (const button of byId('presets').children) {
+    button.style.color = button.dataset.ink;
+    button.style.backgroundColor = button.dataset.paper;
+    button.onclick = () => {
+      if (byId('ink').value === button.dataset.ink && byId('paper').value === button.dataset.paper) return;
+      byId('ink').value = button.dataset.ink;
+      byId('paper').value = button.dataset.paper;
+      record(button.textContent + ' colors');
+    };
+  }
   const ratios = {auto:0, wide:16/9, laptop:16/10, standard:4/3, square:1, portrait:9/16};
   const defaults = {font:'serif', ratio:'auto', ink:'#efeeeb', paper:'#252525'};
   const screen = byId('screen'), library = byId('library'), picker = byId('history');
@@ -230,7 +264,7 @@
   }
   function values() {
     return {title:title.value, mode:mode.value, date:date.value,
-      style:Object.fromEntries(Object.keys(defaults).map(id => [id,byId(id).value])),
+      style:Object.fromEntries(Object.keys(defaults).map(id => [id,appearance.elements.namedItem(id).value])),
       entries:Array.from(rows.children, row => [row.children[0].value, row.children[1].value])};
   }
   function element(tag, className, text) {
@@ -400,7 +434,7 @@
     title.setCustomValidity('');
     mode.value = state.mode;
     date.value = state.date;
-    for (const id of Object.keys(defaults)) byId(id).value = state.style[id];
+    for (const id of Object.keys(defaults)) appearance.elements.namedItem(id).value = state.style[id];
     rows.replaceChildren();
     state.entries.forEach(entry => appendRow(...entry));
   }
@@ -482,7 +516,7 @@
     const labels = {meetingTitle:'Meeting title', mode:'Date option', date:'Meeting date',
       font:'Font',ratio:'Slide dimensions',ink:'Text color',paper:'Background'};
     const index = Array.from(rows.children).indexOf(field.closest('.row'));
-    const label = labels[field.id] || (field.type === 'time' ? 'Time' : 'Activity') + ' in row ' + (index + 1);
+    const label = labels[field.name || field.id] || (field.type === 'time' ? 'Time' : 'Activity') + ' in row ' + (index + 1);
     record(label,field);
   }
   document.addEventListener('focusout', () => { lastField = null; });
@@ -622,7 +656,7 @@
   flush();
 }());
   </script>
-<script id="acswebapps-updater" data-version="meeting-schedule-v4">
+<script id="acswebapps-updater" data-version="meeting-schedule-v5">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
