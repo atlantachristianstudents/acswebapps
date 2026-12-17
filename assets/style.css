@@ -649,16 +649,14 @@ button.card {
 /* Compact view */
 
 .grid.compact {
-  grid-template-columns: repeat(auto-fill, 4.5rem);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
   gap: 1rem;
 }
 
 .compact .card {
   position: relative;
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  padding: 0;
+  align-items: center;
+  padding: .75rem .375rem;
 }
 
 .compact .card-top {
@@ -666,7 +664,7 @@ button.card {
 }
 
 .compact .pin-button {
-  inset-block: auto .15rem;
+  inset-block: .15rem auto;
   inset-inline: .15rem auto;
   width: 28px;
   height: 28px;
@@ -686,7 +684,14 @@ button.card {
   box-shadow: 0 0 0 2px var(--surface);
 }
 
-.compact .card-title,
+.compact .card-title {
+  margin: 0;
+  font-size: .875rem;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .compact .badge.soon {
   position: absolute;
   width: 1px;
