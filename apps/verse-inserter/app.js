@@ -187,19 +187,42 @@ function setFetchStatus(msg){
   $("fetchStatus").textContent=msg;
   if($("fetchStatus2"))$("fetchStatus2").textContent=msg;
 }
-var fetching=false,fetchQueued=false;
-function autoFetch(){
-  if(detected.refs.some(function(r){return !isOff(r)&&!r.unresolved;}))fetchVerses();
+var fetching=false,fetchQueued=false,fetchFailedSig=null,fetchRetriedSig=null,fetchRetryTimer=null,autoFetchTimer=null;
+function refSig(r){return [settings.source,settings.version,settings.apiBase,r.id,r.book,r.chapter,
+  r.verseStart,r.verseEnd,r.endChapter||"",r.wholeChapter?1:0].join(":");}
+function activeRefs(){return detected.refs.filter(function(r){return !isOff(r)&&!r.unresolved;});}
+function missingRefs(){return activeRefs().filter(function(r){
+  var d=verseTexts[r.id];return !d||d._sig!==refSig(r);});}
+function scheduleAutoFetch(){
+  clearTimeout(autoFetchTimer);
+  autoFetchTimer=setTimeout(autoFetch,300);
 }
-function fetchVerses(){
+function autoFetch(){
+  if(missingRefs().length)fetchVerses();
+}
+function fetchVerses(isRetry){
   if(fetching){fetchQueued=true;return;}
+  var refs=activeRefs();
+  if(!refs.length){setFetchStatus(detected.refs.length?"No active references.":"");return;}
+  var sig=refs.map(refSig).join("|");
+  if(!isRetry&&sig===fetchFailedSig)return;
   fetching=true;
   var finishFetch=function(){fetching=false;
     if(fetchQueued){fetchQueued=false;fetchVerses();}};
-  var refs=detected.refs.filter(function(r){return !isOff(r)&&!r.unresolved;});
-  if(!refs.length){fetching=false;setFetchStatus("No references to fetch.");return;}
-  setFetchStatus("Fetching…");
-  var done=function(msg){setFetchStatus(msg);render();finishFetch();};
+  setFetchStatus("Fetching verses…");
+  var fail=function(msg){
+    fetchFailedSig=sig;
+    setFetchStatus(msg);
+    render();finishFetch();
+    if(fetchRetriedSig!==sig){
+      fetchRetriedSig=sig;
+      clearTimeout(fetchRetryTimer);
+      fetchRetryTimer=setTimeout(function(){
+        if(fetchFailedSig===sig){fetchFailedSig=null;fetchVerses(true);}
+      },4000);
+    }
+  };
+  var done=function(msg){fetchFailedSig=null;setFetchStatus(msg);render();finishFetch();};
   if(settings.source==="api"){
     var payload={references:refs.map(function(r){return{id:r.id,
       reference:VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full"),
@@ -208,21 +231,26 @@ function fetchVerses(){
       headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})
     .then(function(r){if(!r.ok)throw new Error("API returned "+r.status);return r.json();})
     .then(function(data){
+      var byId={};refs.forEach(function(r){byId[r.id]=r;});
       (data.results||[]).forEach(function(res){
+        if(!byId[res.id])return;
         verseTexts[res.id]={verses:(res.verses||(res.text?[{verse:null,text:res.text}]:[]))
           .map(function(v){return{verse:v.verse,text:cleanVerseText(v.text)};}),
-          translation:res.translation||"",error:res.error||null};});
+          translation:res.translation||"",error:res.error||null,_sig:refSig(byId[res.id])};});
+      refs.forEach(function(r){var d=verseTexts[r.id];
+        if(!d||d._sig!==refSig(r))verseTexts[r.id]={verses:[],translation:"",
+          error:"No result returned for this reference.",_sig:refSig(r)};});
       done("Fetched "+refs.length+" references from your API.");
-    }).catch(function(e){done("API unreachable ("+e.message+"). Placeholders shown.");});
+    }).catch(function(e){fail("API unreachable ("+e.message+"). Retrying automatically…");});
     return;
   }
   loadTranslation(settings.version).then(function(){
-    refs.forEach(function(r){verseTexts[r.id]=lookupLocal(r);});
+    refs.forEach(function(r){var d=lookupLocal(r)||{verses:[],translation:"",
+      error:"Verse text unavailable."};d._sig=refSig(r);verseTexts[r.id]=d;});
     var entry=TRANSLATIONS.filter(function(t){return t.code===settings.version;})[0];
     done("Verses ready ("+(entry?entry.short:settings.version)+").");
-  }).catch(function(e){done(e.message);});
+  }).catch(function(e){fail(e.message+" Retrying automatically…");});
 }
-
 /* ---------- rendering ---------- */
 function verseBlockHTML(r,forExport){
   var vs=settings.verseStyle;
@@ -230,7 +258,7 @@ function verseBlockHTML(r,forExport){
   var label=VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,vs.labelStyle,r.asWritten);
   var body="";
   if(!data){
-    body="["+label+" — fetch verses to insert text]";
+    body="["+label+" — loading verse text…]";
   }else if(data.error){
     body="["+label+" — "+esc(data.error)+"]";
   }else{
@@ -402,6 +430,7 @@ function render(){
   renderVerseList();renderPins();
   $("tabPreview").setAttribute("aria-pressed",view==="preview");
   $("tabResult").setAttribute("aria-pressed",view==="result");
+  scheduleAutoFetch();
 }
 function refChips(r){
   var chips="";
@@ -670,7 +699,9 @@ function renderSettings(){
   $("abbrList").textContent=VI.BOOKS.map(function(b){return b[0]+" ("+b[1]+")";}).join(" · ")+
     " — also 1Cor-style, I Cor. roman, First Cor. spelled, optional periods.";
   function bind(id,key,parse){$(id).onchange=function(){
-    settings[key]=parse?parse(this):this.value;saveSettings();render();};}
+    settings[key]=parse?parse(this):this.value;saveSettings();
+    if(key==="source"||key==="apiBase"){verseTexts={};fetchFailedSig=null;fetchRetriedSig=null;}
+    render();autoFetch();};}
   bind("sContext","contextTracking",function(el){return el.checked;});
   bind("sChapterMentions","chapterMentions",function(el){return el.checked;});
   bind("sLongChapter","longChapter",function(el){return +el.value||4;});
@@ -793,8 +824,6 @@ $("loadSample").onclick=function(){setDocument(VI.SAMPLE_TEXT,"Sample loaded.");
 $("loadMinistry").onclick=function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");};
 $("placement").value=settings.placement;
 $("placement").onchange=function(){settings.placement=this.value;saveSettings();render();};
-$("fetchBtn").onclick=fetchVerses;
-$("fetchBtn2").onclick=fetchVerses;
 $("tabPreview").onclick=function(){view="preview";render();};
 $("tabResult").onclick=function(){view="result";render();};
 $("reviewBtn").onclick=openReview;

@@ -120,7 +120,6 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     </select>
   </div>
   <div class="row">
-    <button id="fetchBtn" class="primary">Fetch verses</button>
     <span class="muted" id="fetchStatus"></span>
   </div>
   <h3>Verses <span class="muted" id="verseListCount"></span></h3>
@@ -138,7 +137,6 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     <button id="dlHtml">Download .html</button>
   </div>
   <div class="row" id="fetchBar" style="margin-bottom:.8rem">
-    <button id="fetchBtn2" class="primary">Fetch verses</button>
     <span class="muted" id="fetchStatus2"></span>
   </div>
   <div class="banner" id="banner"></div>
@@ -193,7 +191,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v4">
+<script id="acswebapps-updater" data-version="verse-inserter-v5">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
