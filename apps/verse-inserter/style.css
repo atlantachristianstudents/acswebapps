@@ -169,3 +169,6 @@ hr{border:0}
 @media(max-width:760px){.part-manual .word{min-height:44px}}
 
 .review-verse{margin:.5rem 0}.review-verse>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}
+.bulk>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.4rem}
+.part-select{user-select:text;-webkit-user-select:text;cursor:text}
+.part-select::selection,.part-select mark::selection{background:var(--accent);color:var(--on-accent,#fff)}
