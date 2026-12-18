@@ -1512,31 +1512,48 @@ setSidebar(!!settings.sidebarHidden&&!!doc.text.trim());
 render();
 autoFetch();
 /* ---------- guided tour ---------- */
-var TOUR_KEY="verse-inserter-tour-done";
+var TOUR_KEY="verse-inserter-tour-v2-done";
 function tourMobile(){return window.matchMedia("(max-width:760px)").matches;}
+function tourHideSidebar(){if(tourMobile())setSidebar(true);}
 var tourSteps=[
  {title:"Start here — add your document",
-  body:"Upload a PDF, Word, RTF, text file or image, or paste your outline in the box. Just looking? Load the ministry example to see it work.",
+  body:"Upload a PDF, Word, RTF, text file or image, or paste your outline in the box. References are detected as you type and verse text is fetched automatically — there is no Fetch button. Just looking? Load the ministry example.",
   target:function(){return $("fileInput");},
   before:function(){setSidebar(false);},
   action:{label:"Load ministry example",run:function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");}}},
  {title:"Check what got detected",
-  body:"Verse references are highlighted and the verse text is fetched automatically. Tap any highlight — or open Verses / Review — to turn off a misread, correct a reference, pin the book and chapter, or decide on uncertain and long passages.",
+  body:"References are highlighted in the preview. Tap a highlight to turn a misread off or on, correct it, or pin the book and chapter context so following references like \u201cverse 8\u201d resolve from there. Select missed text in the preview to add it as a verse by hand.",
   target:function(){
     if(tourMobile())return $("versesBtn");
-    var m=document.querySelector("mark.ref");return m||$("reviewBtn");},
-  before:function(){if(tourMobile())setSidebar(true);}},
+    var m=document.querySelector("mark.ref");return m||$("versesBtn");},
+  before:tourHideSidebar},
+ {title:"Review the uncertain ones",
+  body:"Review gathers everything needing a decision: uncertain context, long passages (show all, show none, or truncate — bulk decisions are tucked at the top), and partial verses like S.S. 1:4b. For a partial verse, tap punctuation segments to toggle them in or out, press and hold to highlight the exact portion yourself, and use Clear to go back to the default split.",
+  target:function(){return $("reviewBtn");},
+  before:tourHideSidebar},
+ {title:"Version and placement",
+  body:"Pick the Bible version and where inserted verses go — below or above the paragraph, inline, collected at the top or bottom, or on a new page before or after. Changes apply right away.",
+  target:function(){return $("placement");},
+  before:tourHideSidebar},
+ {title:"Outline formatting",
+  body:"Outline controls the roman numerals and points (I. A. 1. a. (1)): keep the original indentation, flatten it, or extend it, and optionally show path labels like IA3 or I.A.3.",
+  target:function(){return $("outlineBtn");},
+  before:tourHideSidebar},
  {title:"Customize how verses look",
-  body:"Open Customize verses and pick a look from the design board — simple text, quote bar, shaded card and more — then fine-tune labels, verse numbers, spacing and density.",
+  body:"Pick a look from the design board — simple text, quote bar, shaded card, compressed and more — then fine-tune labels, verse numbers, spacing and density. There are also toggles to remove the [ ] brackets from verses and to show the translation label.",
   target:function(){return $("customizeBtn");},
-  before:function(){if(tourMobile())setSidebar(true);}},
- {title:"Clean result — copy or download",
-  body:"Switch to Clean result for the finished document with no highlighting. Open the clean view in a new tab, or use Save as to copy it or download .txt, .html, Word, or PDF. That's it — you're ready!",
-  target:function(){return $("tabResult");},
-  before:function(){if(tourMobile())setSidebar(true);}}
+  before:tourHideSidebar},
+ {title:"Save as",
+  body:"Save as copies the clean result or downloads it as .txt, .html, a Word document, or PDF (print) with page breaks honored.",
+  target:function(){return $("saveAsBtn");},
+  before:tourHideSidebar},
+ {title:"Clean result and clean view",
+  body:"Clean result is the finished document with no highlighting. Open clean view puts that same clean version in a new tab by itself, where each verse can be tapped to collapse or expand. That's it — you're ready!",
+  target:function(){return $("cleanViewBtn");},
+  before:tourHideSidebar}
 ];
 var tourEl=null,tourStep=0,tourPrevFocus=null;
-function tourDone(){try{localStorage.setItem(TOUR_KEY,"1");}catch(_){}}
+function tourDone(){try{localStorage.setItem(TOUR_KEY,"1");localStorage.setItem("verse-inserter-tour-done","1");}catch(_){}}
 function endTour(){
   if(!tourEl)return;
   tourDone();
