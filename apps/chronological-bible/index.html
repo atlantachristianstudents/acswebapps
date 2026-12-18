@@ -171,7 +171,7 @@ body.dark{--bg:inherit;--panel:inherit;--ink:inherit;--muted:inherit;--line:inhe
   </script>
 <details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Chronological Bible is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
-<script id="acswebapps-updater" data-version="chronological-bible-v52">
+<script id="acswebapps-updater" data-version="chronological-bible-v53">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
@@ -346,6 +346,7 @@ body.dark{--bg:inherit;--panel:inherit;--ink:inherit;--muted:inherit;--line:inhe
       <h2 id="acs-theme-dialog-title">Choose a theme</h2>
       <p class="hint">Preview themes here. Changes are saved when you press Save theme.</p>
       <div id="acs-theme-presets" aria-label="Preset themes">
+        <button type="button" data-acs-theme-choice="default"><span class="theme-swatch" style="--swatch-bg:#ffffff;--swatch-accent:#888888"></span>Default</button>
         <button type="button" data-acs-theme-choice="dawn"><span class="theme-swatch" style="--swatch-bg:#f4efe5;--swatch-accent:#44584b"></span>Dawn</button>
         <button type="button" data-acs-theme-choice="paper"><span class="theme-swatch" style="--swatch-bg:#fafafa;--swatch-accent:#3e4b58"></span>Paper</button>
         <button type="button" data-acs-theme-choice="sage"><span class="theme-swatch" style="--swatch-bg:#e8eee5;--swatch-accent:#3c5c40"></span>Sage</button>
@@ -408,11 +409,12 @@ body.dark{--bg:inherit;--panel:inherit;--ink:inherit;--muted:inherit;--line:inhe
       var colors = dialog.querySelectorAll("[data-acs-theme-color]");
       var draftName, draftCustom;
 
-      function current() { return A ? A.get() : (document.documentElement.getAttribute("data-theme") || "dawn"); }
+      function current() { return A ? A.get() : (document.documentElement.getAttribute("data-theme") || "default"); }
       function display(n) { return n.charAt(0).toUpperCase() + n.slice(1); }
 
       function applyPreview(name) {
-        if (A) A.apply(name); else document.documentElement.setAttribute("data-theme", name);
+        if (A) A.apply(name); else if (name === "default") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", name);
         if (nameEl) nameEl.textContent = display(name);
         if (customControls) customControls.hidden = name !== "custom";
         for (var i = 0; i < presets.length; i++)

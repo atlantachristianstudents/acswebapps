@@ -1958,7 +1958,7 @@
       })();
     </script>
 
-    <script id="acswebapps-updater" data-version="show-time-v43">
+    <script id="acswebapps-updater" data-version="show-time-v48">
       // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
       (function () {
         "use strict";
@@ -2383,6 +2383,7 @@
           Preview themes here. Changes are saved when you press Save theme.
         </p>
         <div id="acs-theme-presets" aria-label="Preset themes">
+          <button type="button" data-acs-theme-choice="default"><span class="theme-swatch" style="--swatch-bg:#ffffff;--swatch-accent:#888888"></span>Default</button>
           <button type="button" data-acs-theme-choice="dawn">
             <span
               class="theme-swatch"
@@ -2546,7 +2547,7 @@
         function current() {
           return A
             ? A.get()
-            : document.documentElement.getAttribute("data-theme") || "dawn";
+            : document.documentElement.getAttribute("data-theme") || "default";
         }
         function display(n) {
           return n.charAt(0).toUpperCase() + n.slice(1);
@@ -2560,7 +2561,8 @@
             A ? A.get() : "(no api)",
           );
           if (A) A.apply(name);
-          else document.documentElement.setAttribute("data-theme", name);
+          else if (name === "default") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", name);
           if (nameEl) nameEl.textContent = display(name);
           if (customControls) customControls.hidden = name !== "custom";
           for (var i = 0; i < presets.length; i++)

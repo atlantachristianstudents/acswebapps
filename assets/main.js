@@ -28,19 +28,19 @@
   const themeNameEl = document.getElementById("theme-name");
   const saveThemeBtn = document.getElementById("save-theme");
   const THEME_NAMES = window.acswebappsTheme ? window.acswebappsTheme.names :
-    ["dawn", "paper", "sage", "ocean", "rose", "dusk", "midnight", "custom"];
+    ["default", "dawn", "paper", "sage", "ocean", "rose", "dusk", "midnight", "custom"];
   const CUSTOM_DEFAULTS = window.acswebappsTheme ? window.acswebappsTheme.defaults :
     { bg:"#f4efe5", text:"#24302b", muted:"#596459", surface:"#fffdf8", panel:"#f9f6ee",
       border:"#c9c8bc", accent:"#44584b", "on-accent":"#ffffff", selected:"#e8eee4",
       focus:"#74876a", font:"serif" };
 
   // Draft state while the picker dialog is open.
-  let draftName = window.acswebappsTheme ? window.acswebappsTheme.get() : "dawn";
+  let draftName = window.acswebappsTheme ? window.acswebappsTheme.get() : "default";
   let draftCustom = window.acswebappsTheme ? Object.assign({}, CUSTOM_DEFAULTS, window.acswebappsTheme.getCustom() || {}) : Object.assign({}, CUSTOM_DEFAULTS);
 
   function currentTheme() {
     if (window.acswebappsTheme) return window.acswebappsTheme.get();
-    return root.getAttribute("data-theme") || "dawn";
+    return root.getAttribute("data-theme") || "default";
   }
 
   function applyTheme(theme, persist, custom) {
@@ -50,6 +50,8 @@
       } else {
         window.acswebappsTheme.apply(theme);
       }
+    } else if (theme === "default") {
+      root.removeAttribute("data-theme");
     } else {
       root.setAttribute("data-theme", theme);
     }
@@ -103,7 +105,7 @@
 
   function cancelTheme() {
     // Revert to the last saved theme + custom values.
-    const saved = window.acswebappsTheme ? window.acswebappsTheme.get() : "dawn";
+    const saved = window.acswebappsTheme ? window.acswebappsTheme.get() : "default";
     draftCustom = Object.assign({}, CUSTOM_DEFAULTS,
       window.acswebappsTheme ? window.acswebappsTheme.getCustom() || {} : {});
     applyTheme(saved, false, draftCustom);

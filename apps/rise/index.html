@@ -3464,6 +3464,7 @@
         Preview themes here. Changes are saved when you press Save theme.
       </p>
       <div id="theme-presets" aria-label="Preset themes">
+        <button type="button" data-theme-choice="default"><span class="theme-swatch" style="--swatch-bg:#ffffff;--swatch-accent:#888888"></span>Default</button>
         <button type="button" data-theme-choice="dawn">
           <span
             class="theme-swatch"
@@ -3667,7 +3668,7 @@
           plans: null,
           arrangement: null,
           calendarOverrides: {},
-          theme: "dawn",
+          theme: "default",
           mode: "sequential",
           schedule: "",
           repeat: true,
@@ -3762,6 +3763,7 @@
           sequential: "Sequential",
         };
         const themeNames = [
+          "default",
           "dawn",
           "paper",
           "sage",
@@ -3802,7 +3804,7 @@
           focus: "#74876a",
           font: "serif",
         };
-        let themeDraftName = prefs.theme || "dawn",
+        let themeDraftName = prefs.theme || "default",
           themeDraftCustom = {
             ...customThemeDefaults,
             ...(prefs.customTheme || {}),
@@ -3850,9 +3852,10 @@
               ? name
               : name === "custom"
                 ? "custom"
-                : "dawn",
+                : "default",
             root = document.documentElement;
-          root.dataset.theme = theme;
+          if (theme === "default") delete root.dataset.theme;
+          else root.dataset.theme = theme;
           for (const key of [
             ...themeVars.map((key) => "--" + key),
             "--app-font",
@@ -3889,7 +3892,7 @@
         // Expose the shared theme API so other apps can read/write the same cookies.
         window.acswebappsTheme = {
           names: [...themeNames, "custom"],
-          get: () => readCookie(themeCookie) || "dawn",
+          get: () => readCookie(themeCookie) || "default",
           getCustom: () => {
             try {
               const r = readCookie(customThemeCookie);
@@ -3930,7 +3933,7 @@
             );
         }
         function openThemeDialog() {
-          themeDraftName = prefs.theme || "dawn";
+          themeDraftName = prefs.theme || "default";
           themeDraftCustom = {
             ...customThemeDefaults,
             ...(prefs.customTheme || {}),
@@ -7636,7 +7639,7 @@
         addEventListener("online", flush);
       })();
     </script>
-    <script id="acswebapps-updater" data-version="rise-v104">
+    <script id="acswebapps-updater" data-version="rise-v105">
       // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
       (function () {
         "use strict";

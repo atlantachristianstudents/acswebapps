@@ -3942,7 +3942,7 @@
       </nav>
     </details>
 
-    <script id="acswebapps-updater" data-version="songbook-v14">
+    <script id="acswebapps-updater" data-version="songbook-v15">
       (function () {
         "use strict";
         const pageVersion = document.currentScript.dataset.version;
@@ -4171,6 +4171,7 @@
       <h2 id="acs-theme-dialog-title">Choose a theme</h2>
       <p class="hint">Preview themes here. Changes are saved when you press Save theme.</p>
       <div id="acs-theme-presets" aria-label="Preset themes">
+        <button type="button" data-acs-theme-choice="default"><span class="theme-swatch" style="--swatch-bg:#ffffff;--swatch-accent:#888888"></span>Default</button>
         <button type="button" data-acs-theme-choice="dawn"><span class="theme-swatch" style="--swatch-bg:#f4efe5;--swatch-accent:#44584b"></span>Dawn</button>
         <button type="button" data-acs-theme-choice="paper"><span class="theme-swatch" style="--swatch-bg:#fafafa;--swatch-accent:#3e4b58"></span>Paper</button>
         <button type="button" data-acs-theme-choice="sage"><span class="theme-swatch" style="--swatch-bg:#e8eee5;--swatch-accent:#3c5c40"></span>Sage</button>
@@ -4233,12 +4234,13 @@
       var colors = dialog.querySelectorAll("[data-acs-theme-color]");
       var draftName, draftCustom;
 
-      function current() { return A ? A.get() : (document.documentElement.getAttribute("data-theme") || "dawn"); }
+      function current() { return A ? A.get() : (document.documentElement.getAttribute("data-theme") || "default"); }
       function display(n) { return n.charAt(0).toUpperCase() + n.slice(1); }
 
       function applyPreview(name) {
         console.log("[theme] preview:", name, "cookie:", A ? A.get() : '(no api)');
-        if (A) A.apply(name); else document.documentElement.setAttribute("data-theme", name);
+        if (A) A.apply(name); else if (name === "default") document.documentElement.removeAttribute("data-theme");
+        else document.documentElement.setAttribute("data-theme", name);
         if (nameEl) nameEl.textContent = display(name);
         if (customControls) customControls.hidden = name !== "custom";
         for (var i = 0; i < presets.length; i++)
