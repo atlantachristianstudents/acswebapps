@@ -424,9 +424,36 @@ function splitRunTogether(bi,digits){
   }
   return null;
 }
+var PAUSE_MARK="\u2016"; /* ‖ inserted by app between number tokens separated by a spoken pause */
+function bookIdxSpoken(b){
+  return bookIndexOf(b.replace(/^(first|second|third)\s+/i,function(x){return {first:"1 ",second:"2 ",third:"3 "}[x.trim().toLowerCase()];}));
+}
 function normalizeSpoken(text){
   var t=" "+String(text).replace(/-/g," ")+" ";
   var N=SP_NUM_SRC;
+  var BND="(?:\\s*"+PAUSE_MARK+"\\s*|\\s*,\\s*|\\s*(?:\\.\\.\\.|\u2026|\u2014|\u2013)\\s*)";
+  /* Pause/comma boundary is a strong chapter:verse signal:
+     "John 3 [pause] 16", "Luke 17, 35", "Luke seventeen, thirty five" */
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+("+N+")"+BND+"("+N+")(?:\\s+(?:through|to)\\s+("+N+"))?","gi"),
+    function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
+      if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;
+      return b+" "+cn+":"+vn+(v2n&&v2n>vn?"-"+v2n:"");});
+  /* chapter C [pause] V (book from running context) */
+  t=t.replace(new RegExp("\\bchapter\\s+("+N+")"+BND+"("+N+")","gi"),
+    function(m,c,v){var cn=spokenNumVal(c),vn=spokenNumVal(v);
+      if(!cn||!vn||cn>150||vn>176)return m;return cn+":"+vn;});
+  /* Book chapter C [pause] V */
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+chapter\\s+("+N+")"+BND+"("+N+")","gi"),
+    function(m,b,c,v){var cn=spokenNumVal(c),vn=spokenNumVal(v);
+      if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;return b+" "+cn+":"+vn;});
+  /* "John 15 [pause] verse 5" / "John chapter 3, verse 16" collapse to one ref */
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(?:chapter\\s+)?("+N+")"+BND+"verses?\\s+("+N+")(?:\\s+(?:through|to)\\s+("+N+"))?","gi"),
+    function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
+      if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;
+      return b+" "+cn+":"+vn+(v2n&&v2n>vn?"-"+v2n:"");});
+  t=t.replace(new RegExp("\\bchapter\\s+("+N+")"+BND+"verses?\\s+("+N+")","gi"),
+    function(m,c,v){var cn=spokenNumVal(c),vn=spokenNumVal(v);
+      if(!cn||!vn||cn>150||vn>176)return m;return cn+":"+vn;});
   /* Book + run-together digits: Luke 1735, John 316 */
   t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(\\d{3,4})\\b(?!\\s*:)","gi"),
     function(m,b,digits){
@@ -466,12 +493,82 @@ function normalizeSpoken(text){
   t=t.replace(/\b(first|second|third)\s+(corinthians|thessalonians|timothy|peter|john|samuel|kings|chronicles)\b/gi,function(m,a,b){return a[0].toUpperCase()+a.slice(1).toLowerCase()+" "+b[0].toUpperCase()+b.slice(1).toLowerCase();});
   return t.trim();
 }
+/* Confidence by signal strength: explicit chapter/verse or colon is
+   strongest, a spoken pause/comma boundary next, spelled pair weaker,
+   run-together digits weakest. Context-inferred refs score lower. */
+function scoreRef(r,raw){
+  var t=String(raw||"").toLowerCase(),conf=0.85,signal="spoken";
+  var bookName=BOOKS[r.book]?BOOKS[r.book][0].toLowerCase():"";
+  if(r.wholeChapter){conf=0.8;signal="chapter-only";}
+  else if(new RegExp("\\b"+escRe(bookName)+"\\s+\\d{3,4}\\b").test(t)){conf=0.72;signal="run-together";}
+  else if(new RegExp(escRe(bookName)+"[^.]{0,40}"+PAUSE_MARK).test(t)||new RegExp("chapter[^.]{0,30}"+PAUSE_MARK).test(t)||new RegExp(PAUSE_MARK+"\\s*verses?\\b").test(t)){conf=0.95;signal="pause";}
+  else if(/\bchapter\b[^.]*\bverses?\b/.test(t)||/\d\s*:\s*\d/.test(t)){conf=0.97;signal="explicit";}
+  else if(new RegExp("\\b"+escRe(bookName)+"\\s+\\S+\\s*,\\s*\\S+").test(t)){conf=0.93;signal="comma-pause";}
+  else if(r.inferred){conf=0.82;signal="context";}
+  if(r.inferred&&signal==="explicit"){conf=0.9;signal="context-explicit";}
+  r.confidence=conf;r.signal=signal;return r;
+}
 function detectSpoken(text,opts){
   opts=Object.assign({chapterMentions:true},opts||{});
-  return detect(normalizeSpoken(text),opts);
+  var out=detect(normalizeSpoken(text),opts);
+  out.refs.forEach(function(r){if(r.book!=null)scoreRef(r,text);});
+  return out;
+}
+/* Segment-aware detection. segments: [{text, at (ms epoch/relative),
+   pauseBeforeMs}] in spoken order. A pause between number tokens marks
+   the chapter/verse boundary; a bare number segment right after a
+   book/chapter segment continues it ("John chapter 3" … "16",
+   "John 15" … "verse 5"); running book/chapter context follows Verse
+   Inserter rules (parenthetical other-book refs don't override it,
+   chapter-only mentions set it, bare "verse N" continues it). */
+function detectSpokenSegments(segments,opts){
+  opts=opts||{};
+  var pauseMs=opts.pauseMs==null?450:opts.pauseMs;
+  var windowMs=opts.windowMs==null?20000:opts.windowMs;
+  var parts=[],prevAt=null;
+  (segments||[]).forEach(function(seg,i){
+    var text=String(seg&&seg.text||"").trim();if(!text)return;
+    var pause=seg.pauseBeforeMs;
+    var startGap=(seg.at!=null&&prevAt!=null)?seg.at-prevAt:null;
+    if(seg.at!=null)prevAt=seg.at;
+    var gap=pause==null?null:pause;
+    var within=(gap==null||gap<=windowMs)&&(startGap==null||startGap<=windowMs);
+    /* Bare-number segment continuing a book/chapter context */
+    var bare=text.match(new RegExp("^("+SP_NUM_SRC+")(?:\\s+(?:through|to)\\s+("+SP_NUM_SRC+"))?[.!?]?$","i"));
+    if(bare&&i>0&&within){
+      var vn=spokenNumVal(bare[1]),v2n=bare[2]?spokenNumVal(bare[2]):null;
+      var prevJoined=parts.join(" ");
+      var prev=detectSpoken(prevJoined);
+      var lastRef=prev.refs.filter(function(r){return !r.unresolved;}).pop();
+      var lastMention=prev.mentions[prev.mentions.length-1];
+      var ctxBook=lastMention&&lastMention.book!=null?lastMention.book:(lastRef?lastRef.book:null);
+      var ctxChap=lastMention&&lastMention.chapter!=null?lastMention.chapter:(lastRef?lastRef.chapter:null);
+      /* only continue if the previous segment actually ended on the
+         book/chapter (not a completed verse ref) */
+      var prevSeg=String(segments[i-1].text||"");
+      var endedOnChapter=/(?:chapter\s+\S+|\b(?:john|luke|mark|matthew|romans|psalms?|genesis|exodus|isaiah|acts|hebrews|james|revelation|corinthians|ephesians|philippians|colossians|galatians|daniel|ezekiel|jeremiah|proverbs|ecclesiastes|joshua|judges|ruth|ezra|nehemiah|esther|job|hosea|joel|amos|jonah|micah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|titus|philemon|jude|obadiah|samuel|kings|chronicles|thessalonians|timothy|peter|solomon|songs)\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:\s+(?:one|two|three|four|five|six|seven|eight|nine))?)\s*[.!?,]?$/i.test(prevSeg.trim());
+      if(ctxBook!=null&&ctxChap!=null&&endedOnChapter&&vn&&plausibleRef(ctxBook,ctxChap,vn)){
+        text="verse "+vn+(v2n&&v2n>vn?" through "+v2n:"");
+        seg._continued=true;
+      }
+    }
+    if(i>0&&gap!=null&&gap>=pauseMs&&within)parts.push(PAUSE_MARK);
+    parts.push(text);
+  });
+  var joined=parts.join(" ");
+  var out=detectSpoken(joined,opts);
+  out.refs.forEach(function(r){
+    if(r.book==null)return;
+    if(joined.indexOf(PAUSE_MARK)>=0&&r.signal!=="explicit"&&r.signal!=="run-together"){
+      /* pause separated the segments that produced this ref */
+      if(r.confidence<0.9){r.confidence=Math.max(r.confidence,0.9);r.signal="segment-pause";}
+    }
+  });
+  out.joined=joined;
+  return out;
 }
 
-var api={BOOKS:BOOKS,detect:detect,normalizeSpoken:normalizeSpoken,detectSpoken:detectSpoken,spokenNumVal:spokenNumVal,refLabel:refLabel,verseCount:verseCount,
+var api={BOOKS:BOOKS,detect:detect,normalizeSpoken:normalizeSpoken,detectSpoken:detectSpoken,detectSpokenSegments:detectSpokenSegments,PAUSE_MARK:PAUSE_MARK,spokenNumVal:spokenNumVal,refLabel:refLabel,verseCount:verseCount,
   classifyLines:classifyLines,outlinePaths:outlinePaths,cleanupExtracted:cleanupExtracted,
   bookIndexOf:bookIndexOf,MINISTRY_EXAMPLE:MINISTRY_EXAMPLE,SAMPLE_TEXT:SAMPLE_TEXT};
 if(typeof module!=="undefined"&&module.exports) module.exports=api;

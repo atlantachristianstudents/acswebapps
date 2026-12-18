@@ -11,6 +11,10 @@ them on a rolling screen — newest verse large, previous ones stacked below.
   sixteen", "Romans eight twenty eight", "Psalm twenty three verse one",
   ranges ("verses four through seven"), and context continuations
   ("later in verse eight"). Written forms like "John 3:16" also work.
+  A pause between the numbers marks the chapter/verse boundary
+  ("John 3 … 16", "Luke 17, 35"), and references split across speech
+  segments still resolve ("John chapter three" … "sixteen") using the
+  same running book/chapter context as Verse Inserter.
 - Detected verses queue onto the display screen with verse text in the
   chosen version (Recovery Version by default, plus KJV/ASV/WEB/YLT/Darby/
   BBE/Douay-Rheims). Pin or dismiss any card; **Present** goes fullscreen

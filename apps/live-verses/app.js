@@ -11,6 +11,7 @@ try{Object.assign(settings,JSON.parse(localStorage.getItem("live-verses-settings
 function saveSettings(){try{localStorage.setItem("live-verses-settings",JSON.stringify(settings));}catch(_){}}
 var segments=[],verses=[],displayQueue=[],pinned=null,seenRefCounts={},cumulative="";
 var recognition=null,listening=false,demoTimer=null,advanceTimer=null,startedAt=null;
+var lastFinalAt=null,prevInterim=null; /* timing for pause-as-boundary detection */
 
 /* ---------- Bible text (same sources/cache approach as Verse Inserter) ---------- */
 var TRANSLATIONS=[
@@ -89,13 +90,23 @@ function foundRefs(text){
  if(settings.sensitivity==="strict")found=found.filter(function(r){return !r.inferred;});
  return found;
 }
-function addSegment(text,confidence){
+function foundRefsSegments(segs){
+ var found=D.detectSpokenSegments(segs).refs.filter(function(r){return !r.unresolved;});
+ if(settings.sensitivity==="strict")found=found.filter(function(r){return !r.inferred;});
+ return found;
+}
+function addSegment(text,confidence,meta){
  text=text.trim();if(!text)return;
- var seg={text:text,time:stamp(),confidence:confidence==null?null:confidence,refs:[]};
- segments.push(seg);cumulative+=(cumulative?" ":"")+text;
+ meta=meta||{};
+ var now=meta.at||Date.now();
+ var seg={text:text,time:stamp(),confidence:confidence==null?null:confidence,refs:[],
+  at:now,pauseBeforeMs:meta.pauseBeforeMs!=null?meta.pauseBeforeMs:
+   (segments.length&&lastFinalAt?now-lastFinalAt:null)};
+ segments.push(seg);lastFinalAt=now;prevInterim=null;
+ cumulative+=(cumulative?" ":"")+text;
  renderCaptions();
  var counts={};
- foundRefs(cumulative).forEach(function(r){
+ foundRefsSegments(segments).forEach(function(r){
   var key=refKey(r);
   counts[key]=(counts[key]||0)+1;
   if(counts[key]>(seenRefCounts[key]||0)){
@@ -118,7 +129,9 @@ function addSegment(text,confidence){
 function detectInterim(interim){
  if(!interim)return;
  var counts={};
- foundRefs(cumulative+" "+interim).forEach(function(r){
+ var interimSeg={text:interim,at:Date.now(),
+  pauseBeforeMs:lastFinalAt?Date.now()-lastFinalAt:null};
+ foundRefsSegments(segments.concat([interimSeg])).forEach(function(r){
   var key=refKey(r);
   counts[key]=(counts[key]||0)+1;
   if(counts[key]>(seenRefCounts[key]||0)){
@@ -128,6 +141,10 @@ function detectInterim(interim){
 }
 function enqueueVerse(r,seg,provisional){
  var label=D.refLabel(r.book,r.chapter,r.wholeChapter?null:r.verseStart,r.verseEnd);
+ /* a specific verse supersedes a just-shown whole chapter of it */
+ if(!r.wholeChapter)verses.forEach(function(v){
+  if(v.ref.wholeChapter&&v.ref.book===r.book&&v.ref.chapter===r.chapter&&!v.pinned&&!v.dismissed){
+   v.dismissed=true;displayQueue=displayQueue.filter(function(q){return q!==v;});}});
  var item={ref:r,key:refKey(r),label:label,time:seg.time,text:null,error:null,
   pinned:false,dismissed:false,provisional:!!provisional};
  verses.push(item);displayQueue.push(item);
@@ -210,7 +227,15 @@ function startListening(){
     if(settings.confidence>0&&alt.confidence&&alt.confidence<settings.confidence)continue;
     addSegment(alt.transcript,alt.confidence);
    }else interim+=alt.transcript;}
-  detectInterim(interim);renderCaptions(interim);};
+  var annotated=interim,nowI=Date.now();
+  if(prevInterim&&interim&&nowI-prevInterim.at>=450&&
+     interim.trim().toLowerCase().indexOf(prevInterim.text.trim().toLowerCase())===0){
+   var added=interim.trim().slice(prevInterim.text.trim().length);
+   if(/^\s*(?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|verses?\b)/i.test(added))
+    annotated=prevInterim.text.trim()+" "+D.PAUSE_MARK+added;
+  }
+  if(interim)prevInterim={text:interim,at:nowI};
+  detectInterim(annotated);renderCaptions(interim);};
  recognition.onerror=function(e){
   if(e.error==="not-allowed"||e.error==="service-not-allowed")
    setStatus("Microphone permission was denied. Allow mic access and try again.",false);
@@ -238,7 +263,7 @@ function listMics(){
  }).catch(function(){});}
 
 /* ---------- Demo mode ---------- */
-var DEMO=["Welcome everyone, let's open to John chapter three verse sixteen.",
+var DEMO=["Welcome everyone, let's open to John chapter three","sixteen.",
  "And we know this promise in Romans eight twenty eight.",
  "Later in verse twenty nine it continues the thought.",
  "Turn also to Psalm twenty three verse one.",
@@ -302,7 +327,7 @@ function init(){
   a.download="live-verses-transcript.txt";a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href);},2000);};
  $("clearBtn").onclick=function(){segments=[];verses=[];displayQueue=[];pinned=null;
-  seenRefCounts={};cumulative="";startedAt=null;renderCaptions();renderVerses();};
+  seenRefCounts={};cumulative="";startedAt=null;lastFinalAt=null;prevInterim=null;renderCaptions();renderVerses();};
  if(!SR)setStatus("Speech recognition isn't available in this browser (Chrome/Edge support it). Paste/type or try the demo.",false);
  else setStatus("Ready. Press Start listening and allow microphone access.",false);
  renderCaptions();renderVerses();
