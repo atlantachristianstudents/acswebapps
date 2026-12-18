@@ -182,5 +182,14 @@ window.APPS = [
     tags: ["Worship", "Music", "Presentation"],
     status: "beta",
     url: "apps/songs"
-  }
+  },
+  {
+    id: "verse-inserter",
+    name: "Verse Inserter",
+    description: "Paste or upload an outline and it finds the verse references, lets you review the uncertain ones, and inserts the verse text where you choose. It works offline.",
+    icon: "📥",
+    iconUrl: "apps/verse-inserter/icons/icon.svg",
+    tags: ["Study", "Tools", "Reading"],
+    status: "beta"
+  },
 ];
