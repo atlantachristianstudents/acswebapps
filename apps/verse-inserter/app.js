@@ -1511,57 +1511,91 @@ $("docText").value=doc.text;
 setSidebar(!!settings.sidebarHidden&&!!doc.text.trim());
 render();
 autoFetch();
-/* ---------- guided tour ---------- */
+/* ---------- guided tours: quick start + extended ---------- */
 var TOUR_KEY="verse-inserter-tour-v2-done";
+var TOUR_EXT_KEY="verse-inserter-tour-extended-done";
 function tourMobile(){return window.matchMedia("(max-width:760px)").matches;}
 function tourHideSidebar(){if(tourMobile())setSidebar(true);}
-var tourSteps=[
+function tourShowSidebarDesktop(){if(!tourMobile())setSidebar(false);else tourHideSidebar();}
+var quickSteps=[
  {title:"Start here — add your document",
-  body:"Upload a PDF, Word (.docx), RTF, text or image file, drag and drop it anywhere, paste an image for OCR, or paste your outline in the box. Formatting, headings and outline numbering are kept, the extracted text stays editable, and the panel hides itself after an upload (bring it back with the upload button). References are detected as you type and verse text is fetched automatically — there is no Fetch button. A scanned PDF with no text layer will tell you to upload its pages as images instead. Just looking? Load the sample or the ministry example.",
+  body:"Upload a PDF, Word, RTF, text or image file, drag and drop it, or paste your outline in the box. References are detected as you type and verse text is fetched automatically — there is no Fetch button. Just looking? Load the ministry example.",
   target:function(){return $("fileInput");},
   before:function(){setSidebar(false);},
   action:{label:"Load ministry example",run:function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");}}},
  {title:"Check what got detected",
-  body:"All 66 books and their abbreviations are recognized (S.S., 1Cor, I Cor., First Cor., half-verses like 1:4b), with running book/chapter context: \u201cin Ephesians\u2026 chapter 3 verse 5\u2026 verse 8\u201d resolves to Ephesians 3:8, a parenthetical (John 3:16) does not override the context, and page numbers like [409] are ignored. In the preview, tap a highlight to turn a misread off or on, correct its book/chapter/verses, or pin \u201ctake this as the current book and chapter\u201d so following references recompute. Dotted mentions set context too — tap one to pin or reset it. Select missed text in the preview to add it as a verse by hand.",
+  body:"References are highlighted in the preview, with running book/chapter context so \u201cverse 8\u201d resolves from what came before. Tap a highlight to turn a misread off or on, correct it, or pin the context. Select missed text in the preview to add it as a verse by hand.",
   target:function(){
     if(tourMobile())return $("versesBtn");
     var m=document.querySelector("mark.ref");return m||$("verseFilters");},
-  before:function(){if(!tourMobile())setSidebar(false);else tourHideSidebar();}},
+  before:tourShowSidebarDesktop},
+ {title:"Review the uncertain ones",
+  body:"Review gathers everything needing a decision: uncertain context, long passages (show all, show none, or truncate — bulk decisions are tucked at the top), and partial verses like S.S. 1:4b, where you tap punctuation segments to choose the portion or press and hold to highlight it yourself.",
+  target:function(){return $("reviewBtn");},
+  before:tourHideSidebar},
+ {title:"Customize and save",
+  body:"Customize verses picks how inserted verses look, from a design board of preset looks. When you're happy, Save as copies the clean result or downloads it as .txt, .html, Word, or PDF. Version and Placement up top choose the Bible version and where verses go.",
+  target:function(){return $("customizeBtn");},
+  before:tourHideSidebar},
+ {title:"Clean result and clean view",
+  body:"Clean result is the finished document with no highlighting. Open clean view puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — explore the extended tour for everything else, or jump in!",
+  target:function(){return $("cleanViewBtn");},
+  before:tourHideSidebar,
+  explore:true}
+];
+var extendedSteps=[
+ {title:"Input in depth",
+  body:"Uploads keep formatting, headings and outline numbering, and the extracted text stays editable in the box. Paste an image for OCR (where the browser supports it); a scanned PDF with no text layer will tell you to upload its pages as images instead — print-to-PDF loses the text layer, so prefer the original file. The upload panel hides itself after an upload; bring it back with the upload button. Load sample and Load ministry example are in the panel too.",
+  target:function(){return $("fileInput");},
+  before:function(){setSidebar(false);}},
+ {title:"Detection smarts",
+  body:"All 66 books and their abbreviations are recognized (S.S., 1Cor, I Cor., First Cor., half-verses like 1:4b). Running context resolves \u201cin Ephesians\u2026 chapter 3 verse 5\u2026 verse 8\u201d to Ephesians 3:8; a parenthetical (John 3:16) does not override the context, a bare (5:13) sets the chapter for a following (v. 14), and page numbers like [409] are ignored. Dotted mentions set context — tap one to pin or reset it there.",
+  target:function(){
+    if(tourMobile())return $("versesBtn");
+    var m=document.querySelector("mark.ref");return m||$("verseFilters");},
+  before:tourShowSidebarDesktop},
  {title:"The Verses list",
   body:"Verses lists every detected reference with its chips — from context, unresolved, long, verse part, off. Filter by All, To review, Long or Off, and turn a reference off or correct/pin it right from the list. Your context pins are listed underneath, each removable.",
   target:function(){return tourMobile()?$("versesBtn"):$("verseFilters");},
-  before:function(){if(!tourMobile())setSidebar(false);else tourHideSidebar();}},
- {title:"Review the uncertain ones",
-  body:"Review gathers everything needing a decision, filterable by context reset, book, chapter, verse, verse part or long passage, each with a plain-language reason and its verse text (expanded for portion choices, collapsed otherwise). Repeated citations share one decision for all occurrences. Confirm, correct/pin, or turn off uncertain items; long passages are never truncated by default — show all, show none, or truncate, with bulk decisions tucked at the top. For a partial verse like S.S. 1:4b, tap punctuation segments to toggle them in or out, press and hold to highlight the exact portion yourself (completing the highlight is the decision), Accept the default split, use the Whole verse, or Clear back to the default.",
+  before:tourShowSidebarDesktop},
+ {title:"Review in depth",
+  body:"Review items filter by context reset, book, chapter, verse, verse part or long passage, each with a plain-language reason and its verse text — expanded for portion choices, collapsed otherwise. Repeated citations share one decision for all occurrences. Confirm, correct/pin, or turn off uncertain items; long passages are never truncated by default. Partial verses: tap segments to toggle them, press and hold to highlight the exact portion (completing the highlight is the decision), Accept the default split, Whole verse, or Clear back to the default. Bulk decisions show all / show none / truncate over N / confirm all uncertain.",
   target:function(){return $("reviewBtn");},
   before:tourHideSidebar},
  {title:"Version and placement",
-  body:"Pick the Bible version — Recovery Version first, plus KJV, ASV, WEB, YLT, Darby, BBE and Douay-Rheims; each works offline after first use — and where inserted verses go: below or above the paragraph, inline, collected at the top or bottom, or on a new page before or after. Changes apply right away.",
+  body:"Versions: Recovery Version first, plus KJV, ASV, WEB, YLT, Darby, BBE and Douay-Rheims — each works offline after first use. Placement: below or above the paragraph, inline, collected at the top or bottom, or on a new page before or after. Changes apply right away.",
   target:function(){return $("placement");},
   before:tourHideSidebar},
  {title:"Outline formatting",
   body:"Outline controls the roman numerals and points (I. A. 1. a. (1) (a)): keep the original indentation, flatten it, or extend it, and optionally show path labels — full path, from the A-B-C level down, or A-B-C only — as IA3 or I.A.3.",
   target:function(){return $("outlineBtn");},
   before:tourHideSidebar},
- {title:"Customize how verses look",
-  body:"Pick a look from the design board — simple text, classic blockquote, quote bar, shaded card, reference-first, reference-after, footnote, minimal, centered, compressed — each card showing verses from different passages stacked. Then fine-tune with a live sample: block style, reference position, label style (full name, abbreviation, or as written in the text), verse numbers and their style, density, bold reference, italic text, quotation marks, removing the [ ] brackets (the words stay), and showing the translation label.",
+ {title:"Customize in depth",
+  body:"Design-board presets: simple text, classic blockquote, quote bar, shaded card, reference-first bold, reference-after, inline footnote, minimal, centered display, compressed — each card showing verses from different passages stacked. Fine-tune with a live sample: block style, reference position, label style (full name, abbreviation, or as written in the text), verse numbers and their style, density, bold reference, italic text, quotation marks, removing the [ ] brackets (the words stay), and showing the translation label.",
   target:function(){return $("customizeBtn");},
   before:tourHideSidebar},
  {title:"Settings",
-  body:"Settings holds the deeper switches: running context tracking on/off, inserting bare chapter mentions as whole chapters, what counts as a long chapter or range, the default for long passages (ask, always show all/none, or truncate to N verses), using your own verse API instead of a Bible version (with a Test connection button), and the full list of recognized book names and abbreviations. Settings, your document and your decisions are remembered on this device.",
+  body:"Settings holds the deeper switches: running context tracking on/off, inserting bare chapter mentions as whole chapters, what counts as a long chapter or range, the default for long passages (ask, always show all/none, or truncate to N verses), using your own verse API instead of a Bible version (with a Test connection button), and the full list of recognized book names and abbreviations.",
   target:function(){return $("settingsBtn");},
   before:tourHideSidebar},
- {title:"Save as",
-  body:"Save as copies the clean result — rich copy keeps formatting when pasting into Word or Docs — or downloads it as .txt, .html, a Word document, or PDF (print, choose \u201cSave as PDF\u201d) with page breaks honored.",
+ {title:"Save as in depth",
+  body:"Copy result is a rich copy — formatting survives pasting into Word or Docs. Downloads: .txt, .html, Word (.doc), and PDF via print (choose \u201cSave as PDF\u201d), with new-page placements honored as page breaks. Long passages still undecided are included in full, and the banner in Preview reminds you.",
   target:function(){return $("saveAsBtn");},
   before:tourHideSidebar},
- {title:"Clean result, clean view, offline",
-  body:"The Preview tab is for deciding; Clean result is the finished document with no highlighting or controls. Open clean view puts that same clean version in a new tab by itself, where each verse taps to collapse or expand (Expand all / Collapse all at the top). The app works offline and can be installed; the ? button has help and Check for updates, and Tour replays this walkthrough anytime. That's it — you're ready!",
+ {title:"Offline, remembered, help",
+  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Preview tab is for deciding; Clean result and the standalone clean view (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, and Tour lets you replay the quick start or this extended tour anytime.",
   target:function(){return $("cleanViewBtn");},
   before:tourHideSidebar}
 ];
+var tourSteps=quickSteps,tourKind="quick";
 var tourEl=null,tourStep=0,tourPrevFocus=null;
-function tourDone(){try{localStorage.setItem(TOUR_KEY,"1");localStorage.setItem("verse-inserter-tour-done","1");}catch(_){}}
+function tourDone(){
+  try{
+    if(tourKind==="extended")localStorage.setItem(TOUR_EXT_KEY,"1");
+    else{localStorage.setItem(TOUR_KEY,"1");
+      localStorage.setItem("verse-inserter-tour-done","1");}
+  }catch(_){}
+}
 function endTour(){
   if(!tourEl)return;
   tourDone();
@@ -1586,7 +1620,7 @@ function tourKeys(e){
 }
 function positionTour(){
   if(!tourEl)return;
-  var step=tourSteps[tourStep],target=step.target();
+  var step=tourSteps[tourStep],target=step&&step.target();
   var ring=tourEl.querySelector(".tour-ring"),pop=tourEl.querySelector(".tour-pop");
   if(!target){ring.style.display="none";return;}
   var r=target.getBoundingClientRect(),pad=6;
@@ -1611,30 +1645,44 @@ function showTourStep(i){
   var pop=tourEl.querySelector(".tour-pop");
   var dots=tourSteps.map(function(_,j){
     return "<span class=\"tour-dot"+(j===i?" on":"")+"\" aria-hidden=\"true\"></span>";}).join("");
+  var last=i===tourSteps.length-1;
   pop.innerHTML=
-    "<p class=\"tour-count\">Step "+(i+1)+" of "+tourSteps.length+"</p>"+
+    "<p class=\"tour-count\">"+(tourKind==="extended"?"Extended tour":"Quick start")+
+    " · Step "+(i+1)+" of "+tourSteps.length+"</p>"+
     "<h2>"+esc(step.title)+"</h2><p>"+esc(step.body)+"</p>"+
     (step.action?"<div class=\"row\"><button type=\"button\" class=\"tour-action\">"+esc(step.action.label)+"</button></div>":"")+
     "<div class=\"tour-nav\">"+
     "<button type=\"button\" class=\"tour-skip\">Skip tour</button>"+
     "<span class=\"tour-dots\">"+dots+"</span>"+
     (i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
-    "<button type=\"button\" class=\"primary tour-next\">"+(i===tourSteps.length-1?"Done":"Next")+"</button>"+
+    (step.explore?"<button type=\"button\" class=\"tour-explore\">Explore more features</button>":"")+
+    "<button type=\"button\" class=\"primary tour-next\">"+(last?"Done":"Next")+"</button>"+
     "</div>";
-  pop.setAttribute("aria-label","Guided tour, step "+(i+1)+" of "+tourSteps.length+": "+step.title);
+  pop.setAttribute("aria-label",(tourKind==="extended"?"Extended tour":"Quick start tour")+
+    ", step "+(i+1)+" of "+tourSteps.length+": "+step.title);
   pop.querySelector(".tour-skip").onclick=endTour;
   pop.querySelector(".tour-next").onclick=function(){showTourStep(tourStep+1);};
   var back=pop.querySelector(".tour-back");
   if(back)back.onclick=function(){showTourStep(tourStep-1);};
   var act=pop.querySelector(".tour-action");
   if(act)act.onclick=function(){step.action.run();showTourStep(tourStep+1);};
+  var explore=pop.querySelector(".tour-explore");
+  if(explore)explore.onclick=function(){
+    tourDone(); /* quick start finished */
+    tourEl.remove();tourEl=null;
+    document.removeEventListener("keydown",tourKeys,true);
+    window.removeEventListener("resize",positionTour);
+    startTour("extended");
+  };
   var target=step.target();
   if(target&&target.scrollIntoView)target.scrollIntoView({block:"center",behavior:"smooth"});
   setTimeout(function(){positionTour();pop.querySelector(".tour-next").focus();},60);
   setTimeout(positionTour,380);
 }
-function startTour(){
+function startTour(kind){
   if(tourEl)return;
+  tourKind=kind==="extended"?"extended":"quick";
+  tourSteps=tourKind==="extended"?extendedSteps:quickSteps;
   tourPrevFocus=document.activeElement;
   tourEl=document.createElement("div");
   tourEl.className="tour";
@@ -1645,8 +1693,59 @@ function startTour(){
   window.addEventListener("resize",positionTour);
   showTourStep(0);
 }
-$("tourBtn").onclick=startTour;
+function openTourChooser(){
+  if(tourEl)return;
+  tourPrevFocus=document.activeElement;
+  var quickDone=false,extDone=false;
+  try{quickDone=!!localStorage.getItem(TOUR_KEY);
+    extDone=!!localStorage.getItem(TOUR_EXT_KEY);}catch(_){}
+  tourEl=document.createElement("div");
+  tourEl.className="tour";
+  tourEl.style.background="rgb(0 0 0/.55)";
+  tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\" style=\"display:none\"></div>"+
+    "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Choose a tour\">"+
+    "<p class=\"tour-count\">Guided tours</p><h2>Which tour?</h2>"+
+    "<p><strong>Quick start</strong> — the core flow in 5 steps: add a document, check detections, review, customize/save, clean view."+
+    (quickDone?" ✓":"")+"</p>"+
+    "<p><strong>Extended tour</strong> — every remaining feature in 10 steps: detection smarts, Verses list, version/placement, outline, customize in depth, settings, exports, offline."+
+    (extDone?" ✓":"")+"</p>"+
+    "<div class=\"tour-nav\">"+
+    "<button type=\"button\" class=\"tour-skip\">Not now</button>"+
+    "<span class=\"tour-dots\"></span>"+
+    "<button type=\"button\" class=\"tour-choose-quick\">Quick start</button>"+
+    "<button type=\"button\" class=\"primary tour-choose-extended\">Extended tour</button>"+
+    "</div></div>";
+  document.body.appendChild(tourEl);
+  var pop=tourEl.querySelector(".tour-pop");
+  var pw=Math.min(360,window.innerWidth-24);
+  pop.style.width=pw+"px";
+  pop.style.left=Math.max(12,(window.innerWidth-pw)/2)+"px";
+  pop.style.top=Math.max(12,(window.innerHeight-(pop.offsetHeight||300))/2)+"px";
+  function closeChooser(){
+    tourEl.remove();tourEl=null;
+    document.removeEventListener("keydown",chooserKeys,true);
+    if(tourPrevFocus&&tourPrevFocus.focus)tourPrevFocus.focus();
+  }
+  function chooserKeys(e){
+    if(e.key==="Escape"){e.preventDefault();closeChooser();}
+  }
+  document.addEventListener("keydown",chooserKeys,true);
+  pop.querySelector(".tour-skip").onclick=closeChooser;
+  pop.querySelector(".tour-choose-quick").onclick=function(){
+    closeChooser();startTour("quick");};
+  pop.querySelector(".tour-choose-extended").onclick=function(){
+    closeChooser();startTour("extended");};
+  pop.querySelector(".tour-choose-quick").focus();
+}
+$("tourBtn").onclick=openTourChooser;
+["helpQuickTour","helpExtendedTour"].forEach(function(id){
+  var b=$(id);if(!b)return;
+  b.onclick=function(){
+    var help=b.closest("details");if(help)help.removeAttribute("open");
+    startTour(id==="helpExtendedTour"?"extended":"quick");
+  };
+});
 try{
-  if(!localStorage.getItem(TOUR_KEY))setTimeout(startTour,600);
+  if(!localStorage.getItem(TOUR_KEY))setTimeout(function(){startTour("quick");},600);
 }catch(_){}
 })();

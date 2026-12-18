@@ -203,12 +203,12 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="row" style="margin-top:.8rem"><button id="refDialogClose">Close</button></div>
 </dialog>
 
-<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Inserter is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Paste or upload a document, review the detected references, choose a version and placement, then copy the clean result. It works offline.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
+<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Inserter is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Paste or upload a document, review the detected references, choose a version and placement, then copy the clean result. It works offline. <button type="button" id="helpQuickTour">Quick start tour</button> <button type="button" id="helpExtendedTour">Extended tour</button><div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v14">
+<script id="acswebapps-updater" data-version="verse-inserter-v15">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
