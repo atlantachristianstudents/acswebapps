@@ -16,9 +16,9 @@ header label{display:flex;align-items:center;gap:.35rem}
 header label select{max-width:230px}
 button,select,input,textarea{font:inherit;color:inherit}
 button{border:1px solid var(--border);background:var(--surface);border-radius:8px;
-padding:.38rem .7rem;cursor:pointer;min-height:36px}
+padding:.38rem .7rem;cursor:pointer;min-height:40px}
 button:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-button.small{min-height:30px;padding:.15rem .5rem;font-size:.85rem}
+button.small{min-height:36px;padding:.2rem .55rem;font-size:.88rem}
 button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
 select,input[type=text],input[type=url],input[type=number]{border:1px solid var(--border);
 border-radius:8px;padding:.38rem .5rem;background:var(--surface)}
@@ -69,19 +69,20 @@ dialog::backdrop{background:#0008}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.2rem}
 #versesBtn{display:none}
 @media(max-width:760px){
-/* Compact sticky header: title/settings/tour, version+placement, then actions */
+/* Compact sticky header: title/settings/clean/extended, version+placement, actions */
 header{padding:.25rem .6rem;gap:.3rem}
-header h1{font-size:.98rem;order:1;white-space:nowrap}
-#settingsBtn{order:2;margin-left:auto}
-#tourBtn{order:3}
-header .spacer{order:4;flex-basis:100%;height:0}
-header label{order:5;flex:1 1 42%;font-size:.85rem;min-width:0}
-header label.header-placement{order:6;flex:1.25 1 52%}
+header h1{font-size:.94rem;order:1;white-space:nowrap}
+#settingsBtn{order:2;margin-left:auto;font-size:.8rem;padding-inline:.35rem}
+#extendedTourBtn{order:4;font-size:.8rem;padding-inline:.35rem}
+#quickTourBtn{order:5;font-size:.8rem;padding-inline:.35rem}
+header .spacer{order:6;flex-basis:100%;height:0}
+header label{order:7;flex:1 1 42%;font-size:.85rem;min-width:0}
+header label.header-placement{order:8;flex:1.25 1 52%}
 header label select{flex:1;min-width:0;max-width:none;width:100%}
-#sidebarToggle{order:7;flex:1.2}
-#reviewBtn{order:8;flex:1}
-#versesBtn{order:9;flex:1;display:block}
-#customizeBtn{order:10;flex:1.2}
+#sidebarToggle{order:9;flex:1.2}
+#reviewBtn{order:10;flex:1}
+#versesBtn{order:11;flex:1;display:block}
+#customizeBtn{order:12;flex:1.2}
 #refCount{display:none}
 /* 44px tap targets */
 button,button.small{min-height:44px;padding:.45rem .6rem;white-space:nowrap}
@@ -127,7 +128,7 @@ box-shadow:0 12px 40px rgb(0 0 0/.35);max-height:calc(100vh - 24px);overflow:aut
 .tour-dot.on{background:var(--accent)}
 .tour-action{min-height:44px}
 @media(max-width:760px){
-#tourBtn{order:9;flex:.55;font-size:.82rem;padding-inline:.2rem}
+#tourBtn{order:11;flex:.55;font-size:.82rem;padding-inline:.2rem}
 .tour-pop{padding:1rem}
 }
 
@@ -145,12 +146,12 @@ padding:.4rem;display:flex;flex-direction:column;min-width:230px}
 .bulk input[type=number]{width:4.5rem;min-height:44px}
 .bulk .row button{min-height:44px}
 @media(max-width:760px){
-#outlineBtn{order:11;flex:1}
+#outlineBtn{order:13;flex:1}
 .tabs .save-wrap{flex:1}
 .tabs .save-wrap>button{width:100%}
 .save-menu{left:auto;right:0;min-width:min(260px,86vw)}
 }
-/* Print / PDF: clean result only */
+/* Print / PDF: final result only */
 @media print{
 header,aside,.tabs,#fetchBar,.banner,.acswebapps-help,#acswebapps-directory-home,main>p.muted{display:none!important}
 body{background:#fff;color:#000}
@@ -177,3 +178,41 @@ hr{border:0}
 .part-select:not(.manual) .part-seg:hover{background:var(--accent-soft)}
 .part-seg:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .part-seg.chosen{outline:1.5px solid var(--accent);outline-offset:1px}
+
+/* v18 UX audit: focus, action sheet, book picker, empty state */
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+mark.ref:focus-visible,.mention:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.sheet-actions{display:flex;flex-direction:column;gap:.5rem;margin-top:.8rem}
+.sheet-actions button{min-height:48px;text-align:left;padding:.6rem .8rem;font-weight:600}
+.empty-state{text-align:left;padding:1rem 0}
+.empty-state h2{margin:.2rem 0 .4rem;font-size:1.05rem}
+.book-picker input[type=search]{width:100%;min-height:44px;border:1px solid var(--border);
+border-radius:8px;padding:.45rem .6rem;background:var(--surface)}
+.book-current{margin:.2rem 0 .5rem}
+.book-suggested{margin-bottom:.6rem}
+.book-chip[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);font-weight:700}
+.book-results{display:flex;flex-direction:column;gap:.3rem;margin-top:.5rem;
+max-height:240px;overflow:auto}
+.book-result{text-align:left;min-height:44px}
+.book-result[aria-selected="true"]{background:var(--accent-soft);border-color:var(--accent)}
+dialog{scroll-padding-top:1rem}
+#refDialog{width:min(520px,94vw)}
+@media(max-width:760px){
+.sheet-actions button{min-height:52px}
+.book-results{max-height:200px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+.abbr-details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+
+/* Quick dismiss: visible x, 44px, top corner */
+dialog{position:relative}
+.panel-x{position:absolute;top:.35rem;right:.35rem;width:44px;height:44px;min-height:44px;padding:0;font-size:1.35rem;line-height:1;border-radius:50%;z-index:5;background:var(--surface)}
+dialog>h2{padding-right:3rem}
+.tour-pop{padding-top:2.6rem}
+.save-menu .panel-x{position:absolute}
+.save-menu{padding-top:3rem}
+#sidebar .panel-x{position:static;flex:none}
+.acswebapps-help>nav{padding-top:3rem}
+.tabs #cleanViewHeaderBtn{white-space:nowrap}
+@media(max-width:760px){.tabs{flex-wrap:wrap}.tabs #cleanViewHeaderBtn{flex:1}}

@@ -547,12 +547,13 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
       html+=inlineFmt(line.slice(cur,s));
       if(ev.r){
         var cls="ref"+(ev.r.inferred?" inferred":"")+(isOff(ev.r)?" off":"")+(ev.r.unresolved?" unresolved":"");
-        html+="<mark class=\""+cls+"\" data-ref=\""+ev.r.id+"\" title=\""+
+        html+="<mark class=\""+cls+"\" data-ref=\""+ev.r.id+"\" tabindex=\"0\" role=\"button\" aria-label=\""+
+          esc((ev.r.unresolved?"Unresolved reference ":"Reference ")+ev.r.text+" — open actions")+"\" title=\""+
           esc(ev.r.unresolved?"Unresolved — tap to set book/chapter":
             VI.refLabel(ev.r.book,ev.r.chapter,ev.r.verseStart,ev.r.verseEnd,"abbr"))+"\">"+
           inlineFmt(line.slice(s,e))+"</mark>";
       }else{
-        html+="<span class=\"mention\" data-mention=\""+o.start+"\" title=\"Sets context\">"+
+        html+="<span class=\"mention\" data-mention=\""+o.start+"\" tabindex=\"0\" role=\"button\" aria-label=\""+esc("Context mention "+line.slice(s,e)+" — open actions")+"\" title=\"Sets context — tap for actions\">"+
           inlineFmt(line.slice(s,e))+"</span>";
       }
       cur=e;
@@ -602,7 +603,9 @@ function render(){
   detected.refs.sort(function(a,b){return a.start-b.start;});
   var out=renderDocument(view);
   $("sheet").innerHTML=doc.text.trim()?out.html:
-    "<p class=\"muted\">Paste or upload a document, or load a sample.</p>";
+    "<div class=\"empty-state\"><h2>Start with a document</h2><p class=\"muted\">Paste or upload an outline — verse references are highlighted here for you to check.</p><div class=\"row\"><button class=\"primary\" id=\"emptyUpload\">Upload or paste</button><button id=\"emptyExample\">Load ministry example</button></div></div>";
+  var eu=$("emptyUpload");if(eu)eu.onclick=function(){setSidebar(false);$("docText").focus();};
+  var ee=$("emptyExample");if(ee)ee.onclick=function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");};
   var n=detected.refs.length;
   $("refCount").textContent=n?n+" references":"";
   var items=reviewItems().filter(function(i){return !i.decided;});
@@ -641,8 +644,8 @@ function renderVerseList(){
       "<div class=\"reason\">\u201c"+esc(r.text)+"\u201d</div>"+
       "<div class=\"row\"><button class=\"small\" data-act=\"toggle\" data-id=\""+r.id+"\">"+
       (isOff(r)?"Turn on":"Turn off")+"</button>"+
-      "<button class=\"small\" data-act=\"edit\" data-id=\""+r.id+"\">Correct / pin</button></div></div>";
-  }).join("")||"<p class=\"muted\">None.</p>";
+      "<button class=\"small\" data-act=\"edit\" data-id=\""+r.id+"\">Actions…</button></div></div>";
+  }).join("")||"<p class=\"muted\">No references here yet. Add a document, or choose another filter.</p>";
   [["verseFilters","verseList","verseListCount"],
    ["verseFilters2","verseList2","verseListCount2"]].forEach(function(ids){
     if(!$(ids[0]))return;
@@ -666,7 +669,7 @@ function renderPins(){
     if(!$(id))return;
     $(id).innerHTML=html;
     Array.prototype.forEach.call($(id).querySelectorAll("button"),function(b){
-      b.onclick=function(){doc.pins.splice(+b.dataset.pin,1);saveDoc();render();};});
+      b.onclick=function(){doc.pins.splice(+b.dataset.pin,1);saveDoc();render();setFetchStatus("Context pin removed.");};});
   });
 }
 function toggleRef(r){
@@ -874,7 +877,7 @@ function renderReview(){
       (i.count>1?" <span class=\"chip\">\u00d7"+i.count+" occurrences \u2014 one decision for all</span>":"")+
       "<div class=\"reason\">"+esc(i.reason)+"</div>"+extra+
       "<div class=\"row\">"+actions+"</div></div>";
-  }).join("")||"<p class=\"muted\">Nothing to review. </p>";
+  }).join("")||"<p class=\"muted\">Nothing to review here — everything in this filter is decided. Choose All to see the full queue.</p>";
   Array.prototype.forEach.call($("reviewList").querySelectorAll(".part-select"),function(el){
     var ix=el.dataset.ix,key=el.dataset.key;
     function isManual(){return !!partManual[key];}
@@ -1052,50 +1055,173 @@ function renderReview(){
         if(act==="all"||act==="none"||act==="truncate")
           groupRefs.forEach(function(r){doc.decisions[r.id].long=act;});
         saveDoc();render();renderReview();
-        if(act==="correct"){$("reviewDialog").close();openRefDialog(i.ref);}
+        if(act==="correct"){$("reviewDialog").close();openRefDialog(i.ref,"correct");}
       }else if(act==="pinmention"){
         openPinDialog(i.mention.start,i.mention.book,i.mention.chapter);
       }
     };});
 }
 
-/* ---------- reference / pin dialog ---------- */
-function bookOptions(sel){
-  return VI.BOOKS.map(function(b,i){
-    return "<option value=\""+i+"\""+(i===sel?" selected":"")+">"+esc(b[0])+"</option>";}).join("");
+/* ---------- reference action sheet / correction / pin ---------- */
+/* Progressive disclosure: tapping a highlight opens a compact action
+   sheet first. The book picker (searchable, context/recent books first)
+   only appears when the user explicitly chooses Correct / change book. */
+function recentBooks(){
+  try{return JSON.parse(localStorage.getItem("verse-inserter-recent-books")||"[]");}
+  catch(_){return [];}
 }
-function openRefDialog(r){
-  $("refDialogTitle").textContent=r.unresolved?"Set book and chapter":
+function rememberBook(i){
+  try{var r=recentBooks().filter(function(x){return x!==i;});
+    r.unshift(i);localStorage.setItem("verse-inserter-recent-books",
+      JSON.stringify(r.slice(0,6)));}catch(_){}
+}
+function suggestedBooks(current,nearOffset){
+  var out=[],seen={};
+  function add(i,why){if(i==null||i<0||seen[i]||!VI.BOOKS[i])return;
+    seen[i]=1;out.push({i:i,why:why});}
+  add(current,"current");
+  /* context: nearest preceding mention / pin / reference */
+  var ctx=null,ctxAt=-1;
+  detected.mentions.forEach(function(m){
+    if(m.book!=null&&m.start<=(nearOffset==null?1e12:nearOffset)&&m.start>=ctxAt){
+      ctx=m.book;ctxAt=m.start;}});
+  doc.pins.forEach(function(p){
+    if(p.book!=null&&p.offset<=(nearOffset==null?1e12:nearOffset)&&p.offset>=ctxAt){
+      ctx=p.book;ctxAt=p.offset;}});
+  add(ctx,"context");
+  recentBooks().forEach(function(i){add(i,"recent");});
+  var freq={};
+  detected.refs.forEach(function(r){if(r.book!=null)freq[r.book]=(freq[r.book]||0)+1;});
+  Object.keys(freq).sort(function(a,b){return freq[b]-freq[a];})
+    .forEach(function(i){add(+i,"in this document");});
+  return out.slice(0,6);
+}
+function bookPickerHTML(prefix,selected,nearOffset){
+  var sugg=suggestedBooks(selected,nearOffset);
+  return "<div class=\"field book-picker\"><label for=\""+prefix+"Search\">Book</label>"+
+    "<input type=\"hidden\" id=\""+prefix+"Book\" value=\""+(selected||0)+"\">"+
+    "<p class=\"muted book-current\">Selected: <strong id=\""+prefix+"Current\">"+
+    esc(VI.BOOKS[selected||0][0])+"</strong></p>"+
+    "<div class=\"row book-suggested\" role=\"group\" aria-label=\"Suggested books\">"+
+    sugg.map(function(s){
+      return "<button type=\"button\" class=\"small book-chip\" data-book=\""+s.i+
+        "\" aria-pressed=\""+(s.i===selected)+"\">"+esc(VI.BOOKS[s.i][0])+
+        " <span class=\"muted\">("+s.why+")</span></button>";}).join("")+"</div>"+
+    "<input type=\"search\" id=\""+prefix+"Search\" placeholder=\"Search all 66 books — try \u201cRom\u201d or \u201cS.S.\u201d\" "+
+    "aria-label=\"Search books\" autocomplete=\"off\">"+
+    "<div class=\"book-results\" id=\""+prefix+"Results\" role=\"listbox\" aria-label=\"Book results\"></div>"+
+    "<p class=\"muted\" id=\""+prefix+"Hint\">Suggested books first — search to see all 66.</p></div>";
+}
+function wireBookPicker(prefix,selected,nearOffset){
+  var hidden=$(prefix+"Book"),search=$(prefix+"Search"),
+      results=$(prefix+"Results"),current=$(prefix+"Current"),hint=$(prefix+"Hint");
+  function choose(i){
+    hidden.value=i;current.textContent=VI.BOOKS[i][0];rememberBook(i);
+    Array.prototype.forEach.call(
+      document.querySelectorAll("#refDialogBody .book-chip"),function(c){
+        c.setAttribute("aria-pressed",String(+c.dataset.book===i));});
+    renderResults();
+  }
+  function renderResults(){
+    var q=search.value.trim().toLowerCase().replace(/\./g,"");
+    if(!q){results.innerHTML="";hint.textContent=
+      "Suggested books first — search to see all 66.";return;}
+    var hits=VI.BOOKS.map(function(b,i){return {b:b,i:i};}).filter(function(x){
+      var names=[x.b[0],x.b[1]].concat(x.b[2]||[]);
+      return names.some(function(n){
+        return n.toLowerCase().replace(/\./g,"").indexOf(q)>=0;});});
+    results.innerHTML=hits.slice(0,12).map(function(x){
+      return "<button type=\"button\" class=\"book-result\" role=\"option\" data-book=\""+x.i+
+        "\" aria-selected=\""+(+hidden.value===x.i)+"\">"+esc(x.b[0])+
+        " <span class=\"muted\">"+esc(x.b[1])+"</span></button>";}).join("")||
+      "<p class=\"muted\">No book matches \u201c"+esc(search.value)+"\u201d.</p>";
+    hint.textContent=hits.length>12?"Showing first 12 — keep typing to narrow.":
+      hits.length+" match"+(hits.length===1?"":"es")+".";
+    Array.prototype.forEach.call(results.querySelectorAll(".book-result"),function(b){
+      b.onclick=function(){choose(+b.dataset.book);};});
+  }
+  Array.prototype.forEach.call(
+    document.querySelectorAll("#refDialogBody .book-chip"),function(c){
+      c.onclick=function(){choose(+c.dataset.book);};});
+  search.addEventListener("input",renderResults);
+  search.addEventListener("keydown",function(e){
+    if(e.key==="Enter"){e.preventDefault();
+      var first=results.querySelector(".book-result");
+      if(first)choose(+first.dataset.book);}});
+  renderResults();
+  return choose;
+}
+function refStatusText(r){
+  var bits=[];
+  if(r.unresolved)bits.push("Unresolved — book/chapter not set yet");
+  else bits.push(isOff(r)?"Turned off — not inserted":"On — verse text will be inserted");
+  if(r.inferred)bits.push("inferred from context");
+  r.flags.forEach(function(f){
+    bits.push(f.type==="long"?"long passage":f.type==="part"?"verse part":"needs review ("+f.type+")");});
+  if(decision(r).confirmed)bits.push("confirmed");
+  return bits.join(" · ");
+}
+function openRefSheet(r){
+  $("refDialogTitle").textContent=r.unresolved?"Unresolved reference":
     VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full");
+  var flagged=reviewItems().some(function(i){return i.ref===r&&!i.decided;});
+  $("refDialogBody").innerHTML=
+    "<p class=\"muted\">\u201c"+esc(r.text)+"\u201d</p>"+
+    "<p>"+refChips(r)+"</p>"+
+    "<p class=\"muted\" role=\"status\">"+esc(refStatusText(r))+"</p>"+
+    "<div class=\"sheet-actions\">"+
+    "<button class=\"primary\" id=\"rsToggle\">"+(isOff(r)?"Turn on":"Turn off")+"</button>"+
+    "<button id=\"rsCorrect\">"+(r.unresolved?"Set book / chapter…":"Correct…")+"</button>"+
+    "<button id=\"rsPin\">Pin context here…</button>"+
+    (flagged?"<button id=\"rsReview\">Review this…</button>":"")+
+    "</div>";
+  if(!$("refDialog").open)$("refDialog").showModal();
+  $("rsToggle").onclick=function(){$("refDialog").close();toggleRef(r);
+    setFetchStatus((isOff(r)?"Turned off ":"Turned on ")+
+      VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"abbr")+".");};
+  $("rsCorrect").onclick=function(){openRefDialog(r,"correct");};
+  $("rsPin").onclick=function(){openPinDialog(r.start,r.book,r.chapter);};
+  var rv=$("rsReview");
+  if(rv)rv.onclick=function(){$("refDialog").close();openReview();};
+  $("rsToggle").focus();
+}
+function openRefDialog(r,mode){
+  if(mode!=="correct"){openRefSheet(r);return;}
+  $("refDialogTitle").textContent=r.unresolved?"Set book and chapter":
+    "Correct "+VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full");
   var isLong=r.flags.some(function(f){return f.type==="long";});
   $("refDialogBody").innerHTML=
-    "<p class=\"muted\">“"+esc(r.text)+"”"+(r.inferred?" — inferred from context":"")+"</p>"+
+    "<p class=\"muted\">\u201c"+esc(r.text)+"\u201d"+(r.inferred?" — inferred from context":"")+"</p>"+
     (isLong?"<div class=\"field\"><label>Long passage</label><div class=\"row\">"+
       ["all","none","truncate"].map(function(v){
         return "<button class=\"small\" data-long=\""+v+"\" aria-pressed=\""+(longDecision(r)===v)+"\">"+
           (v==="all"?"Show all":v==="none"?"Show none":"Truncate")+"</button>";}).join("")+
       "</div></div>":"")+
+    bookPickerHTML("rd",r.book||0,r.start)+
     "<div class=\"grid2\">"+
-    "<div class=\"field\"><label>Book</label><select id=\"rdBook\">"+bookOptions(r.book||0)+"</select></div>"+
-    "<div class=\"field\"><label>Chapter</label><input type=\"number\" id=\"rdChapter\" min=\"1\" value=\""+(r.chapter||1)+"\"></div>"+
-    "<div class=\"field\"><label>Verse start</label><input type=\"number\" id=\"rdV1\" min=\"1\" value=\""+(r.verseStart||1)+"\"></div>"+
-    "<div class=\"field\"><label>Verse end</label><input type=\"number\" id=\"rdV2\" min=\"1\" value=\""+(r.verseEnd||r.verseStart||1)+"\"></div></div>"+
+    "<div class=\"field\"><label for=\"rdChapter\">Chapter</label><input type=\"number\" id=\"rdChapter\" min=\"1\" value=\""+(r.chapter||1)+"\"></div>"+
+    "<div class=\"field\"><label for=\"rdV1\">Verse start</label><input type=\"number\" id=\"rdV1\" min=\"1\" value=\""+(r.verseStart||1)+"\"></div>"+
+    "<div class=\"field\"><label for=\"rdV2\">Verse end</label><input type=\"number\" id=\"rdV2\" min=\"1\" value=\""+(r.verseEnd||r.verseStart||1)+"\"></div></div>"+
     "<label class=\"row\"><input type=\"checkbox\" id=\"rdPin\"> Also pin this as the context from here onward</label>"+
     "<div class=\"row\" style=\"margin-top:.7rem\">"+
     "<button class=\"primary\" id=\"rdSave\">Save correction</button>"+
+    "<button id=\"rdBack\">Back</button>"+
     "<button id=\"rdToggle\">"+(isOff(r)?"Turn on":"Turn off")+"</button>"+
     "<button id=\"rdPinOnly\">Pin context here…</button></div>";
-  $("refDialog").showModal();
+  if(!$("refDialog").open)$("refDialog").showModal();
+  wireBookPicker("rd",r.book||0,r.start);
   Array.prototype.forEach.call($("refDialogBody").querySelectorAll("[data-long]"),function(b){
     b.onclick=function(){doc.decisions[r.id]=doc.decisions[r.id]||{};
-      doc.decisions[r.id].long=b.dataset.long;saveDoc();render();openRefDialog(r);};});
+      doc.decisions[r.id].long=b.dataset.long;saveDoc();render();openRefDialog(r,"correct");};});
+  $("rdBack").onclick=function(){openRefSheet(r);};
   $("rdToggle").onclick=function(){$("refDialog").close();toggleRef(r);};
   $("rdPinOnly").onclick=function(){openPinDialog(r.start,r.book,r.chapter);};
   $("rdSave").onclick=function(){
-    var book=+$("rdBook").value,chapter=+$("rdChapter").value;
+    var book=+$("rdBook").value,chapter=Math.max(1,+$("rdChapter").value||1);
+    var v1=Math.max(1,+$("rdV1").value||1),v2=Math.max(v1,+$("rdV2").value||v1);
     var manual={id:r.id,start:r.start,end:r.end,text:r.text,book:book,chapter:chapter,
-      verseStart:+$("rdV1").value,verseEnd:+$("rdV2").value,inferred:false,flags:[],
-      asWritten:VI.refLabel(book,chapter,+$("rdV1").value,+$("rdV2").value,"abbr"),para:r.para};
+      verseStart:v1,verseEnd:v2,inferred:false,flags:[],
+      asWritten:VI.refLabel(book,chapter,v1,v2,"abbr"),para:r.para};
     doc.manual=doc.manual.filter(function(m){return m.id!==r.id;});
     doc.manual.push(manual);
     doc.decisions[r.id]=doc.decisions[r.id]||{};
@@ -1103,26 +1229,56 @@ function openRefDialog(r){
     if($("rdPin").checked)doc.pins.push({offset:r.start,book:book,chapter:chapter});
     delete verseTexts[r.id];
     saveDoc();$("refDialog").close();render();
+    setFetchStatus("Corrected to "+manual.asWritten+".");
   };
+  var s=$("rdSearch");if(s&&window.matchMedia("(min-width:761px)").matches)s.focus();
 }
-function openPinDialog(offset,book,chapter){
+function openPinDialog(offset,book,chapter,mode){
+  if(mode!=="change"){
+    $("refDialogTitle").textContent="Context here";
+    $("refDialogBody").innerHTML=
+      "<p>Current context: <strong>"+
+      esc(book!=null?VI.BOOKS[book][0]+(chapter?" "+chapter:""):"none set")+
+      "</strong></p>"+
+      "<p class=\"muted\">Pinning takes this as the book/chapter from here onward; following inferred references recompute.</p>"+
+      "<div class=\"sheet-actions\">"+
+      "<button class=\"primary\" id=\"pinHere\">Pin this context</button>"+
+      "<button id=\"pinChange\">Change book / chapter…</button>"+
+      "<button id=\"pinReset\">Reset context here</button></div>";
+    if(!$("refDialog").open)$("refDialog").showModal();
+    $("pinHere").onclick=function(){
+      doc.pins.push({offset:offset,book:book,chapter:chapter||null});
+      saveDoc();$("refDialog").close();render();
+      setFetchStatus("Context pinned here.");};
+    $("pinChange").onclick=function(){openPinDialog(offset,book,chapter,"change");};
+    $("pinReset").onclick=function(){
+      doc.pins.push({offset:offset,book:null,chapter:null});
+      saveDoc();$("refDialog").close();render();
+      setFetchStatus("Context reset here.");};
+    $("pinHere").focus();
+    return;
+  }
   $("refDialogTitle").textContent="Pin context here";
   $("refDialogBody").innerHTML=
     "<p class=\"muted\">Take this as the current book and chapter from this point onward. Following inferred references will be recomputed.</p>"+
-    "<div class=\"grid2\"><div class=\"field\"><label>Book</label><select id=\"pinBook\">"+
-    bookOptions(book||0)+"</select></div>"+
-    "<div class=\"field\"><label>Chapter (blank = none yet)</label>"+
-    "<input type=\"number\" id=\"pinChapter\" min=\"1\" value=\""+(chapter||"")+"\"></div></div>"+
+    bookPickerHTML("pin",book||0,offset)+
+    "<div class=\"field\"><label for=\"pinChapter\">Chapter (blank = none yet)</label>"+
+    "<input type=\"number\" id=\"pinChapter\" min=\"1\" value=\""+(chapter||"")+"\"></div>"+
     "<div class=\"row\"><button class=\"primary\" id=\"pinSave\">Pin context</button>"+
+    "<button id=\"pinBack\">Back</button>"+
     "<button id=\"pinReset\">Reset context here</button></div>";
   if(!$("refDialog").open)$("refDialog").showModal();
+  wireBookPicker("pin",book||0,offset);
+  $("pinBack").onclick=function(){openPinDialog(offset,book,chapter);};
   $("pinSave").onclick=function(){
     doc.pins.push({offset:offset,book:+$("pinBook").value,
       chapter:$("pinChapter").value?+$("pinChapter").value:null});
-    saveDoc();$("refDialog").close();render();};
+    saveDoc();$("refDialog").close();render();
+    setFetchStatus("Context pinned here.");};
   $("pinReset").onclick=function(){
     doc.pins.push({offset:offset,book:null,chapter:null});
-    saveDoc();$("refDialog").close();render();};
+    saveDoc();$("refDialog").close();render();
+    setFetchStatus("Context reset here.");};
 }
 
 /* ---------- customize verses ---------- */
@@ -1157,17 +1313,20 @@ function sampleHTML(styleOverride){
 }
 function renderCustomize(){
   $("presetBoard").innerHTML=PRESETS.map(function(p){
-    return "<div class=\"preset"+(settings.preset===p.id?" selected":"")+"\" data-preset=\""+p.id+"\" tabindex=\"0\">"+
+    return "<div class=\"preset"+(settings.preset===p.id?" selected":"")+"\" data-preset=\""+p.id+"\" tabindex=\"0\" role=\"radio\" aria-checked=\""+(settings.preset===p.id)+"\" aria-label=\""+esc(p.name)+" preset\">"+
       "<h4>"+esc(p.name)+"</h4>"+sampleHTML(p.style)+"</div>";}).join("");
   Array.prototype.forEach.call($("presetBoard").querySelectorAll(".preset"),function(card){
-    card.onclick=function(){
+    card.onclick=function(){choosePreset(card);};
+    card.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();choosePreset(card);}};
+    function choosePreset(card){
       var p=PRESETS.filter(function(x){return x.id===card.dataset.preset;})[0];
       settings.preset=p.id;
       settings.verseStyle=Object.assign({},settings.verseStyle,p.style);
-      saveSettings();renderCustomize();render();};});
+      saveSettings();renderCustomize();render();}
+  });
   var vs=settings.verseStyle;
   function sel(id,label,options,val){
-    return "<div class=\"field\"><label>"+label+"</label><select id=\""+id+"\">"+
+    return "<div class=\"field\"><label for=\""+id+"\">"+label+"</label><select id=\""+id+"\">"+
       options.map(function(o){return "<option value=\""+o[0]+"\""+(o[0]===val?" selected":"")+">"+o[1]+"</option>";}).join("")+
       "</select></div>";}
   function chk(id,label,val){
@@ -1197,13 +1356,13 @@ function renderCustomize(){
 /* ---------- settings UI ---------- */
 function renderSettings(){
   function sel(id,label,options,val){
-    return "<div class=\"field\"><label>"+label+"</label><select id=\""+id+"\">"+
+    return "<div class=\"field\"><label for=\""+id+"\">"+label+"</label><select id=\""+id+"\">"+
       options.map(function(o){return "<option value=\""+o[0]+"\""+(String(o[0])===String(val)?" selected":"")+">"+o[1]+"</option>";}).join("")+
       "</select></div>";}
   function chk(id,label,val){
     return "<label class=\"row\"><input type=\"checkbox\" id=\""+id+"\""+(val?" checked":"")+"> "+label+"</label>";}
   function num(id,label,val){
-    return "<div class=\"field\"><label>"+label+"</label><input type=\"number\" id=\""+id+"\" min=\"1\" value=\""+val+"\"></div>";}
+    return "<div class=\"field\"><label for=\""+id+"\">"+label+"</label><input type=\"number\" id=\""+id+"\" min=\"1\" value=\""+val+"\"></div>";}
   $("settingsGrid").innerHTML=
     chk("sContext","Running book/chapter context tracking",settings.contextTracking)+
     chk("sChapterMentions","Insert bare chapter mentions as whole chapters",settings.chapterMentions)+
@@ -1243,7 +1402,7 @@ function renderSettings(){
 /* ---------- outline formatting panel ---------- */
 function renderOutline(){
   function sel(id,label,options,val){
-    return "<div class=\"field\"><label>"+label+"</label><select id=\""+id+"\">"+
+    return "<div class=\"field\"><label for=\""+id+"\">"+label+"</label><select id=\""+id+"\">"+
       options.map(function(o){return "<option value=\""+o[0]+"\""+(String(o[0])===String(val)?" selected":"")+">"+o[1]+"</option>";}).join("")+
       "</select></div>";}
   $("outlineGrid").innerHTML=
@@ -1261,7 +1420,7 @@ function renderOutline(){
 
 /* ---------- upload / extraction / OCR ---------- */
 function setDocument(text,status){
-  doc={text:text,decisions:{},pins:[],manual:[]};
+  doc={text:text,decisions:{},pins:[],manual:[],partSegments:{}};
   verseTexts={};saveDoc();
   $("docText").value=text;
   $("uploadStatus").textContent=status||"";
@@ -1361,7 +1520,7 @@ function cleanViewHTML(){
   var out=renderDocument("cleanview");
   return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"+
-    "<title>Verse Inserter \u2014 clean view</title>"+
+    "<title>Verse Inserter \u2014 final result</title>"+
     "<style>:root{color-scheme:light dark}body{font:16px/1.65 Georgia,serif;max-width:760px;"+
     "margin:0 auto;padding:1.2rem 1rem 3rem;background:#f7f8fc;color:#182033}"+
     "@media(prefers-color-scheme:dark){body{background:#0d111b;color:#edf0fa}"+
@@ -1386,7 +1545,7 @@ function cleanViewHTML(){
     "hr{border:0}@media print{.bar{display:none}body{background:#fff}.sheet{border:0;padding:0}"+
     "details.verse-block{break-inside:avoid}}"+
     "</style></head><body>"+
-    "<div class=\"bar\"><span>Clean view \u2014 tap a verse reference to collapse or expand it.</span>"+
+    "<div class=\"bar\"><span>Final result \u2014 tap a verse reference to collapse or expand it.</span>"+
     "<button id=\"expandAll\">Expand all</button><button id=\"collapseAll\">Collapse all</button></div>"+
     "<div class=\"sheet\">"+out.html+"</div>"+
     "<script>function setAll(open){document.querySelectorAll('details.verse-block')"+
@@ -1398,10 +1557,59 @@ function cleanViewHTML(){
 function openCleanView(){
   var url=URL.createObjectURL(new Blob([cleanViewHTML()],{type:"text/html"}));
   var win=window.open(url,"_blank");
-  if(!win){setFetchStatus("Pop-up blocked \u2014 allow pop-ups to open the clean view.");}
+  if(!win){setFetchStatus("Pop-up blocked \u2014 allow pop-ups to open the final result.");}
   setTimeout(function(){URL.revokeObjectURL(url);},60000);
 }
 
+
+/* Quick dismiss for every panel/dialog/menu: x, backdrop, Esc, focus return */
+(function(){
+  var openers=new WeakMap();
+  var origShow=HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal=function(){
+    if(document.activeElement&&document.activeElement!==document.body)openers.set(this,document.activeElement);
+    return origShow.call(this);
+  };
+  document.querySelectorAll("dialog").forEach(function(dlg){
+    var x=document.createElement("button");
+    x.type="button";x.className="panel-x";x.textContent="\u00d7";
+    x.setAttribute("aria-label","Close");
+    x.onclick=function(){dlg.close();};
+    dlg.insertBefore(x,dlg.firstChild);
+    dlg.addEventListener("click",function(e){
+      var r=dlg.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close();
+    });
+    dlg.addEventListener("close",function(){
+      var o=openers.get(dlg);
+      if(o&&o.focus&&document.contains(o))o.focus();
+    });
+  });
+  var help=document.querySelector(".acswebapps-help");
+  if(help){
+    var hc=$("helpClose");
+    if(hc)hc.onclick=function(){help.removeAttribute("open");var sm=help.querySelector("summary");if(sm)sm.focus();};
+    document.addEventListener("click",function(e){
+      if(help.hasAttribute("open")&&!help.contains(e.target))help.removeAttribute("open");
+    });
+    document.addEventListener("keydown",function(e){
+      if(e.key==="Escape"&&help.hasAttribute("open")){help.removeAttribute("open");var sm=help.querySelector("summary");if(sm)sm.focus();}
+    });
+  }
+  var sc=$("sidebarClose");
+  if(sc)sc.onclick=function(){setSidebar(true);$("sidebarToggle").focus();};
+  document.addEventListener("keydown",function(e){
+    if(e.key!=="Escape")return;
+    if(window.matchMedia("(max-width:760px)").matches&&!$("sidebar").classList.contains("hidden")
+       &&!document.querySelector("dialog[open]")){setSidebar(true);$("sidebarToggle").focus();}
+  });
+  document.addEventListener("click",function(e){
+    if(!window.matchMedia("(max-width:760px)").matches)return;
+    var sb=$("sidebar");
+    if(sb.classList.contains("hidden"))return;
+    if(e.target===sb){setSidebar(true);$("sidebarToggle").focus();}
+  });
+})();
 /* ---------- wiring / init ---------- */
 function setSidebar(hidden){
   settings.sidebarHidden=hidden;saveSettings();
@@ -1430,8 +1638,9 @@ document.addEventListener("paste",function(e){
   var items=(e.clipboardData||{}).items||[];
   for(var i=0;i<items.length;i++){
     if(items[i].type.indexOf("image/")===0){ocrImage(items[i].getAsFile());return;}}});
-$("loadSample").onclick=function(){setDocument(VI.SAMPLE_TEXT,"Sample loaded.");};
-$("loadMinistry").onclick=function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");};
+function loadExample(text,status){if(doc.text.trim()&&doc.text!==text&&!confirm("Replace the current document? Your decisions for it will be cleared."))return;setDocument(text,status);}
+$("loadSample").onclick=function(){loadExample(VI.SAMPLE_TEXT,"Sample loaded.");};
+$("loadMinistry").onclick=function(){loadExample(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");};
 $("placement").value=settings.placement;
 $("placement").onchange=function(){settings.placement=this.value;saveSettings();render();};
 $("tabPreview").onclick=function(){view="preview";render();};
@@ -1445,7 +1654,7 @@ $("settingsClose").onclick=function(){$("settingsDialog").close();};
 $("refDialogClose").onclick=function(){$("refDialog").close();};
 $("copyBtn").onclick=function(){
   var out=renderDocument("result");
-  function done(){setFetchStatus("Copied clean result.");}
+  function done(){setFetchStatus("Copied final result.");}
   if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){
     navigator.clipboard.write([new ClipboardItem({
       "text/html":new Blob([exportHTML()],{type:"text/html"}),
@@ -1459,7 +1668,8 @@ $("dlTxt").onclick=function(){download("verse-inserter.txt",renderDocument("resu
 $("dlHtml").onclick=function(){download("verse-inserter.html",exportHTML(),"text/html");};
 $("dlWord").onclick=function(){download("verse-inserter.doc",exportWord(),"application/msword");};
 $("dlPdf").onclick=printPDF;
-$("cleanViewBtn").onclick=openCleanView;
+var cvb=$("cleanViewBtn");if(cvb)cvb.onclick=openCleanView;
+$("cleanViewHeaderBtn").onclick=openCleanView;
 $("outlineBtn").onclick=function(){renderOutline();$("outlineDialog").showModal();};
 $("outlineClose").onclick=function(){$("outlineDialog").close();};
 (function(){
@@ -1469,7 +1679,7 @@ $("outlineClose").onclick=function(){$("outlineDialog").close();};
     var open=menu.hidden;menu.hidden=!open;
     btn.setAttribute("aria-expanded",String(open));
     if(open){var first=menu.querySelector("button");if(first)first.focus();}};
-  menu.addEventListener("click",function(){close();});
+  menu.addEventListener("click",function(){close();btn.focus();});
   document.addEventListener("click",function(e){
     if(!menu.hidden&&!e.target.closest(".save-wrap"))close();});
   document.addEventListener("keydown",function(e){
@@ -1487,6 +1697,11 @@ $("sheet").addEventListener("click",function(e){
     if(m)openPinDialog(m.start,m.book,m.chapter);
   }
 });
+$("sheet").addEventListener("keydown",function(e){
+  if(e.key!=="Enter"&&e.key!==" ")return;
+  var t=e.target.closest?e.target.closest("mark.ref,.mention"):null;
+  if(!t)return;e.preventDefault();t.click();
+});
 $("sheet").addEventListener("mouseup",function(){
   if(view!=="preview")return;
   var sel=window.getSelection(),text=sel?sel.toString().trim():"";
@@ -1494,13 +1709,13 @@ $("sheet").addEventListener("mouseup",function(){
   var at=doc.text.indexOf(text);
   if(at<0)return;
   if(detected.refs.some(function(r){return at>=r.start&&at<r.end;}))return;
-  if(!confirm("Add “"+text+"” as a verse reference?"))return;
   var guess=VI.detect(text,{}).refs[0];
   var manual={id:"m"+at,start:at,end:at+text.length,text:text,
     book:guess?guess.book:42,chapter:guess?guess.chapter:1,
     verseStart:guess?guess.verseStart:1,verseEnd:guess?guess.verseEnd:1,
     inferred:false,flags:[],asWritten:text,para:0};
-  doc.manual.push(manual);saveDoc();render();openRefDialog(manual);
+  doc.manual.push(manual);saveDoc();render();openRefSheet(manual);
+  setFetchStatus("Added \u201c"+text+"\u201d as a reference — turn it off in its actions if that was wrong.");
 });
 var picker=$("versionPicker");
 picker.innerHTML=TRANSLATIONS.map(function(t){
@@ -1508,40 +1723,102 @@ picker.innerHTML=TRANSLATIONS.map(function(t){
 picker.value=settings.version;
 picker.onchange=function(){settings.version=this.value;verseTexts={};saveSettings();setFetchStatus("");render();autoFetch();};
 $("docText").value=doc.text;
-setSidebar(!!settings.sidebarHidden&&!!doc.text.trim());
+/* Mobile: start with the drawer closed so the document/empty state
+   is visible; Upload in the header opens it. Desktop keeps saved state. */
+setSidebar(window.matchMedia("(max-width:760px)").matches?true:
+  (!!settings.sidebarHidden&&!!doc.text.trim()));
 render();
 autoFetch();
-/* ---------- guided tour ---------- */
-var TOUR_KEY="verse-inserter-tour-done";
+/* ---------- guided tours: quick start + extended ---------- */
+var TOUR_KEY="verse-inserter-tour-v2-done";
+var TOUR_EXT_KEY="verse-inserter-tour-extended-done";
 function tourMobile(){return window.matchMedia("(max-width:760px)").matches;}
-var tourSteps=[
+function tourHideSidebar(){if(tourMobile())setSidebar(true);}
+function tourShowSidebarDesktop(){if(!tourMobile())setSidebar(false);else tourHideSidebar();}
+var quickSteps=[
  {title:"Start here — add your document",
-  body:"Upload a PDF, Word, RTF, text file or image, or paste your outline in the box. Just looking? Load the ministry example to see it work.",
+  body:"Upload a PDF, Word, RTF, text or image file, drag and drop it, or paste your outline in the box. References are detected as you type and verse text is fetched automatically — there is no Fetch button. Just looking? Load the ministry example.",
   target:function(){return $("fileInput");},
   before:function(){setSidebar(false);},
   action:{label:"Load ministry example",run:function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");}}},
  {title:"Check what got detected",
-  body:"Verse references are highlighted and the verse text is fetched automatically. Tap any highlight — or open Verses / Review — to turn off a misread, correct a reference, pin the book and chapter, or decide on uncertain and long passages.",
+  body:"References are highlighted in Fix detections, with running book/chapter context so \u201cverse 8\u201d resolves from what came before. Tap a highlight to turn a misread off or on, correct it, or pin the context. Select missed text in Fix detections to add it as a verse by hand.",
   target:function(){
     if(tourMobile())return $("versesBtn");
-    var m=document.querySelector("mark.ref");return m||$("reviewBtn");},
-  before:function(){if(tourMobile())setSidebar(true);}},
- {title:"Customize how verses look",
-  body:"Open Customize verses and pick a look from the design board — simple text, quote bar, shaded card and more — then fine-tune labels, verse numbers, spacing and density.",
+    var m=document.querySelector("mark.ref");return m||$("verseFilters");},
+  before:tourShowSidebarDesktop},
+ {title:"Review the uncertain ones",
+  body:"Review gathers everything needing a decision: uncertain context, long passages (show all, show none, or truncate — bulk decisions are tucked at the top), and partial verses like S.S. 1:4b, where you tap punctuation segments to choose the portion or press and hold to highlight it yourself.",
+  target:function(){return $("reviewBtn");},
+  before:tourHideSidebar},
+ {title:"Customize and save",
+  body:"Customize verses picks how inserted verses look, from a design board of preset looks. When you're happy, Save as copies the final result or downloads it as .txt, .html, Word, or PDF. Version and Placement up top choose the Bible version and where verses go.",
   target:function(){return $("customizeBtn");},
-  before:function(){if(tourMobile())setSidebar(true);}},
- {title:"Clean result — copy or download",
-  body:"Switch to Clean result for the finished document with no highlighting. Open the clean view in a new tab, or use Save as to copy it or download .txt, .html, Word, or PDF. That's it — you're ready!",
-  target:function(){return $("tabResult");},
-  before:function(){if(tourMobile())setSidebar(true);}}
+  before:tourHideSidebar},
+ {title:"Final result and Open final",
+  body:"Final result is the finished document with no highlighting. Open final next to Save as puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — choose Explore features for everything else, or Close and jump in!",
+  target:function(){return $("cleanViewHeaderBtn");},
+  before:tourHideSidebar,
+  explore:true}
 ];
+var extendedSteps=[
+ {title:"Input in depth",
+  body:"Uploads keep formatting, headings and outline numbering, and the extracted text stays editable in the box. Paste an image for OCR (where the browser supports it); a scanned PDF with no text layer will tell you to upload its pages as images instead — print-to-PDF loses the text layer, so prefer the original file. The upload panel hides itself after an upload; bring it back with the upload button. Load sample and Load ministry example are in the panel too.",
+  target:function(){return $("fileInput");},
+  before:function(){setSidebar(false);}},
+ {title:"Detection smarts",
+  body:"All 66 books and their abbreviations are recognized (S.S., 1Cor, I Cor., First Cor., half-verses like 1:4b). Running context resolves \u201cin Ephesians\u2026 chapter 3 verse 5\u2026 verse 8\u201d to Ephesians 3:8; a parenthetical (John 3:16) does not override the context, a bare (5:13) sets the chapter for a following (v. 14), and page numbers like [409] are ignored. Dotted mentions set context — tap one to pin or reset it there.",
+  target:function(){
+    if(tourMobile())return $("versesBtn");
+    var m=document.querySelector("mark.ref");return m||$("verseFilters");},
+  before:tourShowSidebarDesktop},
+ {title:"The Verses list",
+  body:"Verses lists every detected reference with its chips — from context, unresolved, long, verse part, off. Filter by All, To review, Long or Off, and turn a reference off or correct/pin it right from the list. Your context pins are listed underneath, each removable.",
+  target:function(){return tourMobile()?$("versesBtn"):$("verseFilters");},
+  before:tourShowSidebarDesktop},
+ {title:"Review in depth",
+  body:"Review items filter by context reset, book, chapter, verse, verse part or long passage, each with a plain-language reason and its verse text — expanded for portion choices, collapsed otherwise. Repeated citations share one decision for all occurrences. Confirm, correct/pin, or turn off uncertain items; long passages are never truncated by default. Partial verses: tap segments to toggle them, press and hold to highlight the exact portion (completing the highlight is the decision), Accept the default split, Whole verse, or Clear back to the default. Bulk decisions show all / show none / truncate over N / confirm all uncertain.",
+  target:function(){return $("reviewBtn");},
+  before:tourHideSidebar},
+ {title:"Version and placement",
+  body:"Versions: Recovery Version first, plus KJV, ASV, WEB, YLT, Darby, BBE and Douay-Rheims — each works offline after first use. Placement: below or above the paragraph, inline, collected at the top or bottom, or on a new page before or after. Changes apply right away.",
+  target:function(){return $("placement");},
+  before:tourHideSidebar},
+ {title:"Outline formatting",
+  body:"Outline controls the roman numerals and points (I. A. 1. a. (1) (a)): keep the original indentation, flatten it, or extend it, and optionally show path labels — full path, from the A-B-C level down, or A-B-C only — as IA3 or I.A.3.",
+  target:function(){return $("outlineBtn");},
+  before:tourHideSidebar},
+ {title:"Customize in depth",
+  body:"Design-board presets: simple text, classic blockquote, quote bar, shaded card, reference-first bold, reference-after, inline footnote, minimal, centered display, compressed — each card showing verses from different passages stacked. Fine-tune with a live sample: block style, reference position, label style (full name, abbreviation, or as written in the text), verse numbers and their style, density, bold reference, italic text, quotation marks, removing the [ ] brackets (the words stay), and showing the translation label.",
+  target:function(){return $("customizeBtn");},
+  before:tourHideSidebar},
+ {title:"Settings",
+  body:"Settings holds the deeper switches: running context tracking on/off, inserting bare chapter mentions as whole chapters, what counts as a long chapter or range, the default for long passages (ask, always show all/none, or truncate to N verses), using your own verse API instead of a Bible version (with a Test connection button), and the full list of recognized book names and abbreviations.",
+  target:function(){return $("settingsBtn");},
+  before:tourHideSidebar},
+ {title:"Save as in depth",
+  body:"Copy result is a rich copy — formatting survives pasting into Word or Docs. Downloads: .txt, .html, Word (.doc), and PDF via print (choose \u201cSave as PDF\u201d), with new-page placements honored as page breaks. Long passages still undecided are included in full, and the banner in Fix detections reminds you.",
+  target:function(){return $("saveAsBtn");},
+  before:tourHideSidebar},
+ {title:"Offline, remembered, help",
+  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Fix detections tab is for deciding; Final result and the standalone final result (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, the Quick tour and Explore features buttons by Settings replay either tour anytime.",
+  target:function(){return $("cleanViewHeaderBtn");},
+  before:tourHideSidebar}
+];
+var tourSteps=quickSteps,tourKind="quick";
 var tourEl=null,tourStep=0,tourPrevFocus=null;
-function tourDone(){try{localStorage.setItem(TOUR_KEY,"1");}catch(_){}}
+function tourDone(){
+  try{
+    if(tourKind==="extended")localStorage.setItem(TOUR_EXT_KEY,"1");
+    else{localStorage.setItem(TOUR_KEY,"1");
+      localStorage.setItem("verse-inserter-tour-done","1");}
+  }catch(_){}
+}
 function endTour(){
   if(!tourEl)return;
   tourDone();
   tourEl.remove();tourEl=null;
-  if(tourMobile()&&doc.text.trim())setSidebar(true);
+  if(tourMobile())setSidebar(true); /* keep header (incl. Explore features) reachable */
   document.removeEventListener("keydown",tourKeys,true);
   window.removeEventListener("resize",positionTour);
   if(tourPrevFocus&&tourPrevFocus.focus)tourPrevFocus.focus();
@@ -1561,7 +1838,7 @@ function tourKeys(e){
 }
 function positionTour(){
   if(!tourEl)return;
-  var step=tourSteps[tourStep],target=step.target();
+  var step=tourSteps[tourStep],target=step&&step.target();
   var ring=tourEl.querySelector(".tour-ring"),pop=tourEl.querySelector(".tour-pop");
   if(!target){ring.style.display="none";return;}
   var r=target.getBoundingClientRect(),pad=6;
@@ -1586,42 +1863,115 @@ function showTourStep(i){
   var pop=tourEl.querySelector(".tour-pop");
   var dots=tourSteps.map(function(_,j){
     return "<span class=\"tour-dot"+(j===i?" on":"")+"\" aria-hidden=\"true\"></span>";}).join("");
+  var last=i===tourSteps.length-1;
   pop.innerHTML=
-    "<p class=\"tour-count\">Step "+(i+1)+" of "+tourSteps.length+"</p>"+
+    "<button type=\"button\" class=\"panel-x tour-x\" aria-label=\"Close tour\">\u00d7</button>"+
+    "<p class=\"tour-count\">"+(tourKind==="extended"?"Explore features":"Quick start")+
+    " · Step "+(i+1)+" of "+tourSteps.length+"</p>"+
     "<h2>"+esc(step.title)+"</h2><p>"+esc(step.body)+"</p>"+
     (step.action?"<div class=\"row\"><button type=\"button\" class=\"tour-action\">"+esc(step.action.label)+"</button></div>":"")+
     "<div class=\"tour-nav\">"+
-    "<button type=\"button\" class=\"tour-skip\">Skip tour</button>"+
+    (step.explore?"":"<button type=\"button\" class=\"tour-skip\">Skip tour</button>")+
     "<span class=\"tour-dots\">"+dots+"</span>"+
-    (i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
-    "<button type=\"button\" class=\"primary tour-next\">"+(i===tourSteps.length-1?"Done":"Next")+"</button>"+
+    (!step.explore&&i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
+    (step.explore?"<button type=\"button\" class=\"tour-explore\" aria-label=\"Extended tour: explore more features\" title=\"Extended tour: explore more features\">Explore features</button>":"")+
+    "<button type=\"button\" class=\"primary tour-next\">"+(step.explore?"Close":last?"Done":"Next")+"</button>"+
     "</div>";
-  pop.setAttribute("aria-label","Guided tour, step "+(i+1)+" of "+tourSteps.length+": "+step.title);
-  pop.querySelector(".tour-skip").onclick=endTour;
+  pop.setAttribute("aria-label",(tourKind==="extended"?"Explore features tour":"Quick start tour")+
+    ", step "+(i+1)+" of "+tourSteps.length+": "+step.title);
+  pop.querySelector(".tour-x").onclick=endTour;
+  var skip=pop.querySelector(".tour-skip");
+  if(skip)skip.onclick=endTour;
   pop.querySelector(".tour-next").onclick=function(){showTourStep(tourStep+1);};
   var back=pop.querySelector(".tour-back");
   if(back)back.onclick=function(){showTourStep(tourStep-1);};
   var act=pop.querySelector(".tour-action");
   if(act)act.onclick=function(){step.action.run();showTourStep(tourStep+1);};
+  var explore=pop.querySelector(".tour-explore");
+  if(explore)explore.onclick=function(){
+    tourDone(); /* quick start finished */
+    tourEl.remove();tourEl=null;
+    document.removeEventListener("keydown",tourKeys,true);
+    window.removeEventListener("resize",positionTour);
+    startTour("extended");
+  };
   var target=step.target();
   if(target&&target.scrollIntoView)target.scrollIntoView({block:"center",behavior:"smooth"});
   setTimeout(function(){positionTour();pop.querySelector(".tour-next").focus();},60);
   setTimeout(positionTour,380);
 }
-function startTour(){
+function startTour(kind){
   if(tourEl)return;
+  tourKind=kind==="extended"?"extended":"quick";
+  tourSteps=tourKind==="extended"?extendedSteps:quickSteps;
   tourPrevFocus=document.activeElement;
   tourEl=document.createElement("div");
   tourEl.className="tour";
   tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\"></div>"+
     "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\"></div>";
   document.body.appendChild(tourEl);
+  tourEl.addEventListener("click",function(e){if(e.target===tourEl)endTour();});
   document.addEventListener("keydown",tourKeys,true);
   window.addEventListener("resize",positionTour);
   showTourStep(0);
 }
-$("tourBtn").onclick=startTour;
+function openTourChooser(){
+  if(tourEl)return;
+  tourPrevFocus=document.activeElement;
+  var quickDone=false,extDone=false;
+  try{quickDone=!!localStorage.getItem(TOUR_KEY);
+    extDone=!!localStorage.getItem(TOUR_EXT_KEY);}catch(_){}
+  tourEl=document.createElement("div");
+  tourEl.className="tour";
+  tourEl.style.background="rgb(0 0 0/.55)";
+  tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\" style=\"display:none\"></div>"+
+    "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Choose a tour\"><button type=\"button\" class=\"panel-x tour-x\" aria-label=\"Close tour chooser\">\u00d7</button>"+
+    "<p class=\"tour-count\">Guided tours</p><h2>Which tour?</h2>"+
+    "<p><strong>Quick start</strong> — the core flow in 5 steps: add a document, check detections, review, customize/save, final result."+
+    (quickDone?" ✓":"")+"</p>"+
+    "<p><strong>Explore features</strong> — every remaining feature in 10 steps: detection smarts, Verses list, version/placement, outline, customize in depth, settings, exports, offline."+
+    (extDone?" ✓":"")+"</p>"+
+    "<div class=\"tour-nav\">"+
+    "<button type=\"button\" class=\"tour-skip\">Not now</button>"+
+    "<span class=\"tour-dots\"></span>"+
+    "<button type=\"button\" class=\"tour-choose-quick\">Quick start</button>"+
+    "<button type=\"button\" class=\"primary tour-choose-extended\" aria-label=\"Extended tour: explore more features\" title=\"Extended tour: explore more features\">Explore features</button>"+
+    "</div></div>";
+  document.body.appendChild(tourEl);
+  var pop=tourEl.querySelector(".tour-pop");
+  var pw=Math.min(360,window.innerWidth-24);
+  pop.style.width=pw+"px";
+  pop.style.left=Math.max(12,(window.innerWidth-pw)/2)+"px";
+  pop.style.top=Math.max(12,(window.innerHeight-(pop.offsetHeight||300))/2)+"px";
+  function closeChooser(){
+    tourEl.remove();tourEl=null;
+    document.removeEventListener("keydown",chooserKeys,true);
+    if(tourPrevFocus&&tourPrevFocus.focus)tourPrevFocus.focus();
+  }
+  function chooserKeys(e){
+    if(e.key==="Escape"){e.preventDefault();closeChooser();}
+  }
+  document.addEventListener("keydown",chooserKeys,true);
+  pop.querySelector(".tour-x").onclick=closeChooser;
+  pop.querySelector(".tour-skip").onclick=closeChooser;
+  tourEl.addEventListener("click",function(e){if(e.target===tourEl)closeChooser();});
+  pop.querySelector(".tour-choose-quick").onclick=function(){
+    closeChooser();startTour("quick");};
+  pop.querySelector(".tour-choose-extended").onclick=function(){
+    closeChooser();startTour("extended");};
+  pop.querySelector(".tour-choose-quick").focus();
+}
+var tourBtnEl=$("tourBtn");if(tourBtnEl)tourBtnEl.onclick=openTourChooser;
+$("extendedTourBtn").onclick=function(){startTour("extended");};
+$("quickTourBtn").onclick=function(){startTour("quick");};
+["helpQuickTour","helpExtendedTour"].forEach(function(id){
+  var b=$(id);if(!b)return;
+  b.onclick=function(){
+    var help=b.closest("details");if(help)help.removeAttribute("open");
+    startTour(id==="helpExtendedTour"?"extended":"quick");
+  };
+});
 try{
-  if(!localStorage.getItem(TOUR_KEY))setTimeout(startTour,600);
+  if(!localStorage.getItem(TOUR_KEY))setTimeout(function(){startTour("quick");},600);
 }catch(_){}
 })();
