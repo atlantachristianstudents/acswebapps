@@ -3,7 +3,8 @@
 ## What determines the sequence
 
 `order.js` is the complete sequence consumed by the reader. Each entry is a
-reference plus an era number; the verse text is provided by the app itself. The base sequence was imported from
+reference plus an era number; the verse text comes separately from the shared
+RcV download. The base sequence was imported from
 `reese-chronological-verse-order.json`, and era names were taken from the local
 Reese EPUB. The source JSON and EPUB used for that import are not checked into
 this repository, so the exact edition, source-file identifier for each verse,

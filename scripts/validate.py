@@ -54,26 +54,6 @@ def relative(path):
     return str(path.relative_to(ROOT))
 
 
-def ignored_paths():
-    """Return untracked, Git-ignored files and folders; none if Git is unavailable."""
-    result = run(
-        "git", "ls-files", "--others", "--ignored",
-        "--exclude-standard", "--directory", "-z",
-    )
-    if result.returncode:
-        return set()
-    return {ROOT / name for name in result.stdout.split("\0") if name}
-
-
-def find_files(folder, pattern, ignored):
-    """Find files below a folder, skipping local Git-ignored content."""
-    return [
-        path
-        for path in folder.rglob(pattern)
-        if path not in ignored and ignored.isdisjoint(path.parents)
-    ]
-
-
 def require_file(path):
     if not path.is_file():
         raise ValueError(f"missing file: {relative(path)}")
@@ -412,17 +392,15 @@ def main():
     if not (ROOT / ".nojekyll").is_file():
         fail(".nojekyll must exist")
 
-    ignored = ignored_paths()
-
     # JavaScript and HTML syntax checks.
     files = [
         ROOT / "index.html",
         ROOT / "404.html",
     ]
 
-    files += find_files(ROOT / "assets", "*.js", ignored)
-    files += find_files(ROOT / "apps", "*.html", ignored)
-    files += find_files(ROOT / "apps", "*.js", ignored)
+    files += list((ROOT / "assets").rglob("*.js"))
+    files += list((ROOT / "apps").rglob("*.html"))
+    files += list((ROOT / "apps").rglob("*.js"))
     files += [ROOT / "sw.js"]
 
     page_updaters = {}
@@ -454,7 +432,7 @@ def main():
     # Manifest validation.
     manifests = (
         [ROOT / "manifest.json"]
-        + find_files(ROOT / "apps", "*.webmanifest", ignored)
+        + list((ROOT / "apps").rglob("*.webmanifest"))
     )
 
     valid_manifests = []
