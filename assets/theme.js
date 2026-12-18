@@ -1,10 +1,12 @@
 // Shared ACS Web Apps theme cookie and API.
-// Apply the saved theme before first paint (no flash). Rise's theme list.
+// "default" leaves each app's own theme in place; the other names are
+// Rise's theme list, applied domain-wide via cookie.
 // Custom theme choices (colors + font) are stored in a second cookie,
 // so they too persist across every app on the domain.
 (function () {
-  var D = "dawn",
+  var D = "default",
     M = [
+      "default",
       "dawn",
       "paper",
       "sage",
@@ -51,7 +53,6 @@
     var v = "; " + document.cookie,
       p = v.split("; " + name + "=");
     var result = p.length === 2 ? p.pop().split(";").shift() : null;
-    console.log("[theme] ck('" + name + "') =>", result || "(empty)");
     return result;
   }
   function set(name, value, days) {
@@ -64,7 +65,6 @@
       "; expires=" +
       e.toUTCString() +
       "; path=/; sameSite=strict";
-    console.log("[theme] set('" + name + "', '" + value + "')");
     document.cookie = cookieStr;
   }
   function readCustom() {
@@ -76,10 +76,15 @@
     } catch (e) {}
     return null;
   }
+  var metaEl = document.querySelector('meta[name="theme-color"]');
+  var originalMeta = metaEl ? metaEl.getAttribute("content") : null;
   function paint(theme, custom) {
     var root = document.documentElement;
     if (M.indexOf(theme) === -1) theme = D;
-    root.setAttribute("data-theme", theme);
+    // "default" = the app's own theme: no data-theme, no inline overrides,
+    // so the app CSS (incl. prefers-color-scheme) applies as designed.
+    if (theme === "default") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", theme);
     // Clear any inline overrides from a previous custom theme.
     for (var i = 0; i < VARS.length; i++)
       root.style.removeProperty("--" + VARS[i]);
@@ -147,7 +152,10 @@
       root.style.colorScheme = dark ? "dark" : "light";
     }
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta)
+    if (meta && theme === "default") {
+      if (originalMeta) meta.setAttribute("content", originalMeta);
+      else meta.removeAttribute("content");
+    } else if (meta)
       meta.setAttribute(
         "content",
         theme === "custom"
@@ -169,11 +177,6 @@
   // A 1-second delay lets all app scripts initialize before the theme takes effect.
   function applySavedTheme() {
     window.acswebappsTheme.apply(saved || D);
-    console.log(
-      "[theme] init: applied theme='" +
-        (saved || D) +
-        "' via apply() [after page load]",
-    );
   }
   window.addEventListener("load", function () {
     applySavedTheme();
@@ -184,27 +187,22 @@
     fonts: FONTS,
     defaults: DEFAULTS,
     get: function () {
-      return ck(T) || D;
+      var savedTheme = ck(T);
+      return M.indexOf(savedTheme) === -1 ? D : savedTheme;
     },
     getCustom: function () {
       return readCustom();
     },
     set: function (t) {
       set(T, t, 365);
-      console.log("[theme] set('" + t + "')");
-      set(T, t, 365);
-      console.log("[theme] after set, cookie =", document.cookie);
     },
     setCustom: function (c) {
-      console.log("[theme] setCustom()");
       set(C, JSON.stringify(c || DEFAULTS), 365);
     },
     apply: function (t) {
-      console.log("[theme] apply('" + t + "')");
       paint(t, t === "custom" ? readCustom() : null);
     },
     preview: function (t, c) {
-      console.log("[theme] preview('" + t + "')");
       paint(t, t === "custom" ? c || readCustom() : null);
     },
   };
