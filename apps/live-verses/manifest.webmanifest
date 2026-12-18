@@ -1,0 +1,1 @@
+{"background_color":"#f7f8fc","description":"Live transcription that detects spoken verse references and displays them on a rolling screen.","display":"standalone","icons":[{"purpose":"any","sizes":"any","src":"icons/icon.svg","type":"image/svg+xml"}],"name":"Live Verses","scope":"./","short_name":"Live Verses","start_url":"./index.html","theme_color":"#082b46"}
