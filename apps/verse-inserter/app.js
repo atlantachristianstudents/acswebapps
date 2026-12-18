@@ -1561,6 +1561,55 @@ function openCleanView(){
   setTimeout(function(){URL.revokeObjectURL(url);},60000);
 }
 
+
+/* Quick dismiss for every panel/dialog/menu: x, backdrop, Esc, focus return */
+(function(){
+  var openers=new WeakMap();
+  var origShow=HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal=function(){
+    if(document.activeElement&&document.activeElement!==document.body)openers.set(this,document.activeElement);
+    return origShow.call(this);
+  };
+  document.querySelectorAll("dialog").forEach(function(dlg){
+    var x=document.createElement("button");
+    x.type="button";x.className="panel-x";x.textContent="\u00d7";
+    x.setAttribute("aria-label","Close");
+    x.onclick=function(){dlg.close();};
+    dlg.insertBefore(x,dlg.firstChild);
+    dlg.addEventListener("click",function(e){
+      var r=dlg.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close();
+    });
+    dlg.addEventListener("close",function(){
+      var o=openers.get(dlg);
+      if(o&&o.focus&&document.contains(o))o.focus();
+    });
+  });
+  var help=document.querySelector(".acswebapps-help");
+  if(help){
+    var hc=$("helpClose");
+    if(hc)hc.onclick=function(){help.removeAttribute("open");var sm=help.querySelector("summary");if(sm)sm.focus();};
+    document.addEventListener("click",function(e){
+      if(help.hasAttribute("open")&&!help.contains(e.target))help.removeAttribute("open");
+    });
+    document.addEventListener("keydown",function(e){
+      if(e.key==="Escape"&&help.hasAttribute("open")){help.removeAttribute("open");var sm=help.querySelector("summary");if(sm)sm.focus();}
+    });
+  }
+  var sc=$("sidebarClose");
+  if(sc)sc.onclick=function(){setSidebar(true);$("sidebarToggle").focus();};
+  document.addEventListener("keydown",function(e){
+    if(e.key!=="Escape")return;
+    if(window.matchMedia("(max-width:760px)").matches&&!$("sidebar").classList.contains("hidden")
+       &&!document.querySelector("dialog[open]")){setSidebar(true);$("sidebarToggle").focus();}
+  });
+  document.addEventListener("click",function(e){
+    if(!window.matchMedia("(max-width:760px)").matches)return;
+    var sb=$("sidebar");
+    if(sb.classList.contains("hidden"))return;
+    if(e.target===sb){setSidebar(true);$("sidebarToggle").focus();}
+  });
+})();
 /* ---------- wiring / init ---------- */
 function setSidebar(hidden){
   settings.sidebarHidden=hidden;saveSettings();
@@ -1630,7 +1679,7 @@ $("outlineClose").onclick=function(){$("outlineDialog").close();};
     var open=menu.hidden;menu.hidden=!open;
     btn.setAttribute("aria-expanded",String(open));
     if(open){var first=menu.querySelector("button");if(first)first.focus();}};
-  menu.addEventListener("click",function(){close();});
+  menu.addEventListener("click",function(){close();btn.focus();});
   document.addEventListener("click",function(e){
     if(!menu.hidden&&!e.target.closest(".save-wrap"))close();});
   document.addEventListener("keydown",function(e){
@@ -1707,7 +1756,7 @@ var quickSteps=[
   target:function(){return $("customizeBtn");},
   before:tourHideSidebar},
  {title:"Final result and Open final",
-  body:"Final result is the finished document with no highlighting. Open final in the header puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — choose Explore features for everything else, or Close and jump in!",
+  body:"Final result is the finished document with no highlighting. Open final next to Save as puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — choose Explore features for everything else, or Close and jump in!",
   target:function(){return $("cleanViewHeaderBtn");},
   before:tourHideSidebar,
   explore:true}
@@ -1816,6 +1865,7 @@ function showTourStep(i){
     return "<span class=\"tour-dot"+(j===i?" on":"")+"\" aria-hidden=\"true\"></span>";}).join("");
   var last=i===tourSteps.length-1;
   pop.innerHTML=
+    "<button type=\"button\" class=\"panel-x tour-x\" aria-label=\"Close tour\">\u00d7</button>"+
     "<p class=\"tour-count\">"+(tourKind==="extended"?"Explore features":"Quick start")+
     " · Step "+(i+1)+" of "+tourSteps.length+"</p>"+
     "<h2>"+esc(step.title)+"</h2><p>"+esc(step.body)+"</p>"+
@@ -1829,6 +1879,7 @@ function showTourStep(i){
     "</div>";
   pop.setAttribute("aria-label",(tourKind==="extended"?"Explore features tour":"Quick start tour")+
     ", step "+(i+1)+" of "+tourSteps.length+": "+step.title);
+  pop.querySelector(".tour-x").onclick=endTour;
   var skip=pop.querySelector(".tour-skip");
   if(skip)skip.onclick=endTour;
   pop.querySelector(".tour-next").onclick=function(){showTourStep(tourStep+1);};
@@ -1859,6 +1910,7 @@ function startTour(kind){
   tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\"></div>"+
     "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\"></div>";
   document.body.appendChild(tourEl);
+  tourEl.addEventListener("click",function(e){if(e.target===tourEl)endTour();});
   document.addEventListener("keydown",tourKeys,true);
   window.addEventListener("resize",positionTour);
   showTourStep(0);
@@ -1873,7 +1925,7 @@ function openTourChooser(){
   tourEl.className="tour";
   tourEl.style.background="rgb(0 0 0/.55)";
   tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\" style=\"display:none\"></div>"+
-    "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Choose a tour\">"+
+    "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Choose a tour\"><button type=\"button\" class=\"panel-x tour-x\" aria-label=\"Close tour chooser\">\u00d7</button>"+
     "<p class=\"tour-count\">Guided tours</p><h2>Which tour?</h2>"+
     "<p><strong>Quick start</strong> — the core flow in 5 steps: add a document, check detections, review, customize/save, final result."+
     (quickDone?" ✓":"")+"</p>"+
@@ -1900,7 +1952,9 @@ function openTourChooser(){
     if(e.key==="Escape"){e.preventDefault();closeChooser();}
   }
   document.addEventListener("keydown",chooserKeys,true);
+  pop.querySelector(".tour-x").onclick=closeChooser;
   pop.querySelector(".tour-skip").onclick=closeChooser;
+  tourEl.addEventListener("click",function(e){if(e.target===tourEl)closeChooser();});
   pop.querySelector(".tour-choose-quick").onclick=function(){
     closeChooser();startTour("quick");};
   pop.querySelector(".tour-choose-extended").onclick=function(){
