@@ -976,6 +976,7 @@ function renderReview(){
       var span=e.target.closest?e.target.closest(".part-seg"):null;
       if(span&&el.contains(span)){e.preventDefault();chooseSegment(span);}
     });
+    var selTimer=null,lastManualKey="";
     function checkSel(){
       if(!isManual())return;
       var sel=window.getSelection();
@@ -987,13 +988,27 @@ function renderReview(){
       var start=pre.toString().length;
       var text=range.toString();
       if(!text.trim())return;
-      /* Completing the highlight is the decision — no extra button.
-         Manual mode stays on so adjusting the highlight re-applies. */
+      var mkey=start+":"+(start+text.length);
+      if(mkey===lastManualKey)return;
+      lastManualKey=mkey;
+      /* Completing the highlight IS the decision — there is no
+         confirmation button. Manual mode stays on so adjusting the
+         highlight re-applies. */
       applyRanges([{start:start,end:start+text.length}],"manual",null);
     }
+    function checkSelSoon(){
+      if(selTimer)clearTimeout(selTimer);
+      selTimer=setTimeout(checkSel,450);
+    }
     el.addEventListener("mouseup",checkSel);
+    el.addEventListener("pointerup",function(){setTimeout(checkSel,50);});
     el.addEventListener("touchend",function(){setTimeout(checkSel,50);});
     el.addEventListener("keyup",checkSel);
+    /* Mobile selection handles don't reliably fire touchend on the
+       element; a debounced selectionchange catches completion. */
+    document.addEventListener("selectionchange",function(){
+      if(isManual())checkSelSoon();
+    });
     el._setManual=setManual;
   });
   Array.prototype.forEach.call($("reviewList").querySelectorAll("button"),function(b){
