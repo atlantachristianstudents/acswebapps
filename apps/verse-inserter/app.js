@@ -74,7 +74,7 @@ function labelFor(r,style){
 function candidateBoundaries(text){
   var out=[],m;
   function add(offset,endOffset,rank,label){
-    if(offset<=0||offset>=text.length*0.8)return;
+    if(offset<=0||offset>=text.length*0.95)return;
     var near=out.filter(function(b){return Math.abs(b.offset-offset)<3;})[0];
     if(near){if(rank>near.rank){near.offset=offset;near.endOffset=endOffset;
       near.rank=rank;near.label=label;}return;}
@@ -84,8 +84,9 @@ function candidateBoundaries(text){
   while((m=re.exec(text))!==null){
     var tok=m[1],after=m.index+tok.length;
     while(after<text.length&&text[after]===" ")after++;
+    if(text.slice(after,after+2)==="/ ")after+=2;
     if(tok==="."||tok==="!"||tok==="?")add(after,m.index+1,5,"sentence break");
-    else if(tok==="--"||tok==="\u2014")add(after,m.index,4,"em dash");
+    else if(tok==="--"||tok==="\u2014")add(after,m.index+tok.length,4,"em dash");
     else if(tok===";"||tok===":")add(after,m.index+1,4,tok===";"?"semicolon":"colon");
     else if(tok===" / ")add(after,m.index,3,"poetic line");
     else if(tok===",")add(after,m.index+1,2,"comma clause");
@@ -100,26 +101,33 @@ function docPartLetters(r){
   });
   return letters;
 }
+function strongBoundaries(text){
+  var all=candidateBoundaries(text);
+  var pool=all.filter(function(b){return b.rank>=3;});
+  return pool.length?pool:all;
+}
 function proposeStart(text,letter,letters){
   var L=letter.charCodeAt(0)-97;
   if(L<=0)return {offset:0,endOffset:0,rank:9,label:"verse start"};
-  var all=candidateBoundaries(text);
-  var pool=all.filter(function(b){return b.rank>=4;});
-  if(!pool.length)pool=all.filter(function(b){return b.rank>=3;});
-  if(!pool.length)pool=all;
+  var pool=strongBoundaries(text);
   if(!pool.length)return null;
-  var hasNext=letters.some(function(x){return x.charCodeAt(0)-97>L;});
-  var hasPrev=letters.some(function(x){return x.charCodeAt(0)-97<L;});
-  /* Fine-grained segmentation in this document (neighbouring letters
-     cited): boundaries are ordinal. Coarse single letter: heuristic. */
-  if(hasNext||hasPrev)return pool[Math.min(L,pool.length-1)];
-  var maxRank=Math.max.apply(null,pool.map(function(b){return b.rank;}));
-  var strong=pool.filter(function(b){return b.rank===maxRank;});
-  /* Coarse default: earliest strong boundary that leaves a real first
-     portion (grouped clauses before it belong to "a"). */
-  for(var i=0;i<strong.length;i++)
-    if(strong[i].offset/text.length>=0.12)return strong[i];
-  return strong[strong.length-1];
+  /* Segment the verse into punctuation sections and pick the section
+     boundary closest to this part's balanced share: a/b targets the
+     halfway point (S.S. 1:4 sections Draw me; / we will run-- / The king
+     ... chambers-- / We will be glad; / ... -> a ends at chambers),
+     a/b/c targets thirds, etc. Boundary strength breaks near-ties. */
+  var maxLetter=L;
+  (letters||[]).forEach(function(x){
+    maxLetter=Math.max(maxLetter,x.charCodeAt(0)-97);});
+  var parts=Math.max(2,maxLetter+1);
+  var target=L/parts,best=null,bestScore=Infinity;
+  pool.forEach(function(b){
+    var frac=b.offset/text.length;
+    if(frac<0.04)return;
+    var score=Math.abs(frac-target)-(b.rank-3)*0.02;
+    if(score<bestScore){bestScore=score;best=b;}
+  });
+  return best||pool[0];
 }
 function proposeSegment(r){
   /* returns {start,end,whole,startLabel,endLabel,candidates} offsets into
@@ -127,7 +135,7 @@ function proposeSegment(r){
   var data=verseTexts[r.id];
   if(!data||!data.verses||!data.verses.length)return null;
   var first=data.verses[0].text,last=data.verses[data.verses.length-1].text;
-  var seg={start:0,end:last.length,startVerse:0,endVerse:data.verses.length-1,whole:false,candidates:candidateBoundaries(first)};
+  var seg={start:0,end:last.length,startVerse:0,endVerse:data.verses.length-1,whole:false,candidates:candidateBoundaries(first),sectionCount:strongBoundaries(first).length+1};
   var letters=docPartLetters(r);
   if(r.partStart&&r.partStart!=="a"){
     var b=proposeStart(first,r.partStart,letters);
@@ -150,11 +158,12 @@ function proposeSegment(r){
     }
   }
   if(r.partEnd&&!single){
-    var pool2=candidateBoundaries(last).filter(function(x){return x.rank>=3;});
-    if(!pool2.length)pool2=candidateBoundaries(last);
-    var idx=r.partEnd.charCodeAt(0)-97;
-    if(pool2.length)seg.end=pool2[Math.min(idx,pool2.length-1)].endOffset;
+    /* End of the cited part = balanced start of the next part. */
+    var nextLetter=String.fromCharCode(r.partEnd.charCodeAt(0)+1);
+    var eb=proposeStart(last,nextLetter,[r.partEnd,nextLetter]);
+    if(eb)seg.end=eb.endOffset;
     seg.candidates=candidateBoundaries(last);
+    seg.sectionCount=strongBoundaries(last).length+1;
   }
   return seg;
 }
@@ -726,7 +735,7 @@ function renderReview(){
            Default portion = punctuation split (a first part, b other). */
         var verseOffsets=[],fullText="";
         data.verses.forEach(function(v,vi){
-          verseOffsets.push(fullText.length);
+          verseOffsets.push(fullText.length+(vi?1:0));
           fullText+=(vi?" ":"")+v.text;});
         var dispStart=verseOffsets[seg.startVerse||0]+(seg.start||0);
         var dispEnd=verseOffsets[seg.endVerse==null?data.verses.length-1:seg.endVerse]+
@@ -734,8 +743,9 @@ function renderReview(){
         extra="<div class=\"part-verse part-select\" data-ix=\""+ix+"\">"+
           esc(fullText.slice(0,dispStart))+"<mark>"+esc(fullText.slice(dispStart,dispEnd))+"</mark>"+
           esc(fullText.slice(dispEnd))+"</div>"+
-          "<div class=\"reason\">Highlighted = default portion (split at punctuation"+
-          (seg.startLabel?": "+esc(seg.startLabel):"")+
+          "<div class=\"reason\">Highlighted = default portion (balanced split across "+
+          (seg.sectionCount||"?")+" punctuation sections"+
+          (seg.startLabel?", at "+esc(seg.startLabel):"")+
           "). Accept it, use the whole verse, or highlight the exact portion you want in the verse above.</div>";
       }else{
         extra="<div class=\"reason\">Verse text loading\u2026</div>";
@@ -812,7 +822,7 @@ function renderReview(){
             var data=verseTexts[i.ref.id];
             if(data&&data.verses&&data.verses.length){
               var offs=[],ft="";
-              data.verses.forEach(function(v,vi){offs.push(ft.length);ft+=(vi?" ":"")+v.text;});
+              data.verses.forEach(function(v,vi){offs.push(ft.length+(vi?1:0));ft+=(vi?" ":"")+v.text;});
               function locate(pos){
                 for(var vi=data.verses.length-1;vi>=0;vi--)
                   if(pos>=offs[vi])return {verse:vi,offset:pos-offs[vi]};
