@@ -182,5 +182,32 @@ window.APPS = [
     tags: ["Worship", "Music", "Presentation"],
     status: "beta",
     url: "apps/songs"
-  }
+  },
+  {
+    id: "verse-inserter",
+    name: "Verse Inserter",
+    description: "Paste or upload an outline and it finds the verse references, lets you review the uncertain ones, and inserts the verse text where you choose. It works offline.",
+    icon: "📥",
+    iconUrl: "apps/verse-inserter/icons/icon.svg",
+    tags: ["Study", "Tools", "Reading"],
+    status: "beta"
+  },
+  {
+    id: "raffle-wheel",
+    name: "Raffle Wheel",
+    description: "Import raffle entries and spin a weighted wheel, with winners export. It works offline.",
+    icon: "🎡",
+    iconUrl: "apps/raffle-wheel/icons/icon.svg",
+    tags: ["Tools", "Presentation"],
+    status: "beta"
+  },
+  {
+    id: "leaderboard",
+    name: "Leaderboard",
+    description: "Import standings and present a ranked leaderboard with ties handled. It works offline.",
+    icon: "🏆",
+    iconUrl: "apps/leaderboard/icons/icon.svg",
+    tags: ["Tools", "Presentation", "Reading"],
+    status: "beta"
+  },
 ];
