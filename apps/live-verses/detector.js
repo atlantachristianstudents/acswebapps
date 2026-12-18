@@ -432,9 +432,17 @@ function normalizeSpoken(text){
   var t=" "+String(text).replace(/-/g," ")+" ";
   var N=SP_NUM_SRC;
   var BND="(?:\\s*"+PAUSE_MARK+"\\s*|\\s*,\\s*|\\s*(?:\\.\\.\\.|\u2026|\u2014|\u2013)\\s*)";
+  /* "chapter 1 of 1 Timothy" / "first chapter of First Timothy" */
+  t=t.replace(new RegExp("\\bchapter\\s+("+N+")\\s+of\\s+("+SP_BOOK_SRC+")\\b","gi"),
+    function(m,c,b){var cn=spokenNumVal(c);return cn?b+" "+cn:m;});
+  t=t.replace(new RegExp("\\b(first|second|third|fourth|fifth)\\s+chapter\\s+of\\s+("+SP_BOOK_SRC+")\\b","gi"),
+    function(m,o,b){return b+" "+({first:1,second:2,third:3,fourth:4,fifth:5}[o.toLowerCase()]);});
+  /* Numbered-book mention sets running context: "First Timothy unveils..." */
+  t=t.replace(/\b(book of\s+)?(first|second|third)\s+(corinthians|thessalonians|timothy|peter|john|samuel|kings|chronicles)\b(?!\s+(?:chapter|\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b)/gi,
+    function(m,pre,a,b,off,str){if(/\band\s+$/i.test(str.slice(0,off)))return m;return (pre?"":"book of ")+a+" "+b;});
   /* Pause/comma boundary is a strong chapter:verse signal:
      "John 3 [pause] 16", "Luke 17, 35", "Luke seventeen, thirty five" */
-  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+("+N+")"+BND+"("+N+")(?:\\s+(?:through|to)\\s+("+N+"))?","gi"),
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+("+N+")"+BND+"("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
     function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
       if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;
       return b+" "+cn+":"+vn+(v2n&&v2n>vn?"-"+v2n:"");});
@@ -443,17 +451,17 @@ function normalizeSpoken(text){
     function(m,c,v){var cn=spokenNumVal(c),vn=spokenNumVal(v);
       if(!cn||!vn||cn>150||vn>176)return m;return cn+":"+vn;});
   /* Book chapter C [pause] V */
-  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+chapter\\s+("+N+")"+BND+"("+N+")","gi"),
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s*,?\\s+chapter\\s+("+N+")"+BND+"("+N+")","gi"),
     function(m,b,c,v){var cn=spokenNumVal(c),vn=spokenNumVal(v);
       if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;return b+" "+cn+":"+vn;});
   /* "John 15 [pause] verse 5" / "John chapter 3, verse 16" collapse to one ref */
-  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(?:chapter\\s+)?("+N+")"+BND+"verses?\\s+("+N+")(?:\\s+(?:through|to)\\s+("+N+"))?","gi"),
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(?:chapter\\s+)?("+N+")"+BND+"verses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
     function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
       if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;
       return b+" "+cn+":"+vn+(v2n&&v2n>vn?"-"+v2n:"");});
-  t=t.replace(new RegExp("\\bchapter\\s+("+N+")"+BND+"verses?\\s+("+N+")","gi"),
-    function(m,c,v){var cn=spokenNumVal(c),vn=spokenNumVal(v);
-      if(!cn||!vn||cn>150||vn>176)return m;return cn+":"+vn;});
+  t=t.replace(new RegExp("\\bchapter\\s+("+N+")"+BND+"verses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
+    function(m,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
+      if(!cn||!vn||cn>150||vn>176)return m;return cn+":"+vn+(v2n&&v2n>vn?"-"+v2n:"");});
   /* Book + run-together digits: Luke 1735, John 316 */
   t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(\\d{3,4})\\b(?!\\s*:)","gi"),
     function(m,b,digits){
@@ -466,7 +474,7 @@ function normalizeSpoken(text){
       if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;
       return b+" "+cn+":"+vn;});
   /* Book chapter C verse V (through/to V2) */
-  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+chapter\\s+("+N+")\\s+verses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s*,?\\s+chapter\\s+("+N+")\\s+verses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
     function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
       if(!cn||!vn)return m;return b+" "+cn+":"+vn+(v2n&&v2n>vn?"-"+v2n:"");});
   /* Book C verse V */
