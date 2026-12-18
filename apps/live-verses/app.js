@@ -83,25 +83,53 @@ function lookup(r){var code=settings.version,out=[];
 function stamp(){if(!startedAt)startedAt=Date.now();
  var s=Math.floor((Date.now()-startedAt)/1000);
  return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
+function refKey(r){return [r.book,r.chapter,r.verseStart,r.verseEnd,r.wholeChapter?1:0].join(":");}
+function foundRefs(text){
+ var found=D.detectSpoken(text).refs.filter(function(r){return !r.unresolved;});
+ if(settings.sensitivity==="strict")found=found.filter(function(r){return !r.inferred;});
+ return found;
+}
 function addSegment(text,confidence){
  text=text.trim();if(!text)return;
  var seg={text:text,time:stamp(),confidence:confidence==null?null:confidence,refs:[]};
  segments.push(seg);cumulative+=(cumulative?" ":"")+text;
  renderCaptions();
- var found=D.detectSpoken(cumulative).refs.filter(function(r){return !r.unresolved;});
- if(settings.sensitivity==="strict")found=found.filter(function(r){return !r.inferred;});
  var counts={};
- found.forEach(function(r){
-  var key=[r.book,r.chapter,r.verseStart,r.verseEnd,r.wholeChapter?1:0].join(":");
+ foundRefs(cumulative).forEach(function(r){
+  var key=refKey(r);
   counts[key]=(counts[key]||0)+1;
   if(counts[key]>(seenRefCounts[key]||0)){
-   seg.refs.push(r);enqueueVerse(r,seg);
+   seg.refs.push(r);enqueueVerse(r,seg,false);
+  }else{
+   /* already shown provisionally from interim — confirm it */
+   var prov=verses.filter(function(v){return v.provisional&&v.key===key;})[0];
+   if(prov){prov.provisional=false;seg.refs.push(r);renderVerses();}
   }});
- seenRefCounts=counts;renderCaptions();
+ /* provisional refs the final transcript didn't confirm were mishears */
+ verses.filter(function(v){return v.provisional;}).forEach(function(v){
+  v.dismissed=true;v.provisional=false;
+  displayQueue=displayQueue.filter(function(q){return q!==v;});
+  if(seenRefCounts[v.key])seenRefCounts[v.key]--;
+ });
+ seenRefCounts=counts;renderCaptions();renderVerses();
 }
-function enqueueVerse(r,seg){
+/* Run detection on interim results too so verses appear while speaking.
+   Provisional items are confirmed (or removed) when the final lands. */
+function detectInterim(interim){
+ if(!interim)return;
+ var counts={};
+ foundRefs(cumulative+" "+interim).forEach(function(r){
+  var key=refKey(r);
+  counts[key]=(counts[key]||0)+1;
+  if(counts[key]>(seenRefCounts[key]||0)){
+   seenRefCounts[key]=counts[key];
+   enqueueVerse(r,{time:stamp()},true);
+  }});
+}
+function enqueueVerse(r,seg,provisional){
  var label=D.refLabel(r.book,r.chapter,r.wholeChapter?null:r.verseStart,r.verseEnd);
- var item={ref:r,label:label,time:seg.time,text:null,error:null,pinned:false,dismissed:false};
+ var item={ref:r,key:refKey(r),label:label,time:seg.time,text:null,error:null,
+  pinned:false,dismissed:false,provisional:!!provisional};
  verses.push(item);displayQueue.push(item);
  loadTranslation(settings.version).then(function(){
   item.text=lookup(r);if(!item.text||!item.text.length)item.error="Verse text not found in this version.";
@@ -136,8 +164,8 @@ function renderCaptions(interim){
  box.scrollTop=box.scrollHeight;
 }
 function verseCard(item,cls){
- var card=document.createElement("article");card.className="verse-card "+cls;
- var h=document.createElement("h3");h.textContent=item.label+(item.pinned?" 📌":"");card.appendChild(h);
+ var card=document.createElement("article");card.className="verse-card "+cls+(item.provisional?" provisional":"");
+ var h=document.createElement("h3");h.textContent=item.label+(item.pinned?" 📌":"")+(item.provisional?" · hearing…":"");card.appendChild(h);
  if(item.error){var p=document.createElement("p");p.textContent=item.error;card.appendChild(p);}
  else if(!item.text){var p2=document.createElement("p");p2.textContent="Loading verse text…";card.appendChild(p2);}
  else item.text.forEach(function(v){var p3=document.createElement("p");
@@ -163,7 +191,7 @@ function renderVerses(){
   var empty=document.createElement("p");empty.className="muted";
   empty.textContent="Detected verses will appear here, newest first. Try saying “John chapter three verse sixteen.”";
   screen.appendChild(empty);}
- $("verseCount").textContent=verses.length?verses.length+" detected":"";
+ $("verseCount").textContent=verses.filter(function(v){return !v.dismissed;}).length?verses.filter(function(v){return !v.dismissed;}).length+" detected":"";
 }
 
 /* ---------- Speech recognition ---------- */
@@ -182,7 +210,7 @@ function startListening(){
     if(settings.confidence>0&&alt.confidence&&alt.confidence<settings.confidence)continue;
     addSegment(alt.transcript,alt.confidence);
    }else interim+=alt.transcript;}
-  renderCaptions(interim);};
+  detectInterim(interim);renderCaptions(interim);};
  recognition.onerror=function(e){
   if(e.error==="not-allowed"||e.error==="service-not-allowed")
    setStatus("Microphone permission was denied. Allow mic access and try again.",false);
@@ -267,7 +295,7 @@ function init(){
   var lines=["Live Verses transcript — "+new Date().toLocaleString(),""];
   segments.forEach(function(s){lines.push("["+s.time+"] "+s.text);});
   lines.push("","Detected verses:");
-  verses.forEach(function(v){lines.push("["+v.time+"] "+v.label);
+  verses.filter(function(v){return !v.dismissed;}).forEach(function(v){lines.push("["+v.time+"] "+v.label);
    (v.text||[]).forEach(function(x){lines.push("  "+x.verse+" "+x.text);});});
   var blob=new Blob([lines.join("\n")],{type:"text/plain"});
   var a=document.createElement("a");a.href=URL.createObjectURL(blob);

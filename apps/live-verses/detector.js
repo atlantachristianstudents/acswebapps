@@ -205,7 +205,7 @@ function detect(text, opts){
       var bj=bookIndexOf(bp); if(bj<0) continue;
       /* avoid outline markers / person + number: "Mark 5 items" */
       var after=text.slice(end,end+16);
-      if(AMBIGUOUS[bj]&&/^\s+(items|openings|people|men|women|years|times|things)\b/i.test(after)) continue;
+      if(/^\s+(items|openings|people|men|women|years|times|things)\b/i.test(after)) continue;
       if(PERSON_NAMES[bj]&&!/^(1|2|3|I{1,3}\s)/.test(bp)&&/^\s+[a-z]/.test(after)&&!/^\s+(we|there)\b/.test(after)){
         /* "Joshua 5 fell" style — still likely a chapter ref in ministry text; flag it */
       }
@@ -401,9 +401,38 @@ function spokenNumVal(s){
   total+=cur;return total>0?total:null;
 }
 var SP_BOOK_SRC="(?:first|second|third|1st|2nd|3rd|[123])\\s+(?:corinthians|thessalonians|timothy|peter|john|samuel|kings|chronicles)|song\\s+of\\s+(?:solomon|songs)|"+BOOK_RE_SRC;
+var CHAPTER_COUNTS=[50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
+function plausibleRef(bi,c,v){
+  if(bi<0||!c||!v)return false;
+  if(c>CHAPTER_COUNTS[bi])return false;
+  var maxVerse=(bi===18&&c===119)?176:90;
+  return v>=1&&v<=maxVerse;
+}
+/* Speech often runs chapter+verse into one number: "Luke 1735" = 17:35,
+   "John 316" = 3:16, "Romans 828" = 8:28. Split only when plausible for
+   that book; year-like 19xx/20xx runs are left alone ("John 2026"). */
+function splitRunTogether(bi,digits){
+  if(/^(19|20)\d\d$/.test(digits))return null;
+  var tries=[];
+  if(digits.length===4)tries=[[digits.slice(0,2),digits.slice(2)]];
+  else if(digits.length===3)tries=[[digits.slice(0,1),digits.slice(1)],[digits.slice(0,2),digits.slice(2)]];
+  else return null;
+  for(var i=0;i<tries.length;i++){
+    var c=parseInt(tries[i][0],10),v=parseInt(tries[i][1],10);
+    if(String(v)!==String(parseInt(tries[i][1],10)))continue;
+    if(plausibleRef(bi,c,v))return {chapter:c,verse:v};
+  }
+  return null;
+}
 function normalizeSpoken(text){
   var t=" "+String(text).replace(/-/g," ")+" ";
   var N=SP_NUM_SRC;
+  /* Book + run-together digits: Luke 1735, John 316 */
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(\\d{3,4})\\b(?!\\s*:)","gi"),
+    function(m,b,digits){
+      var bi=bookIndexOf(b.replace(/^(first|second|third)\s+/i,function(x){return {first:"1 ",second:"2 ",third:"3 "}[x.trim().toLowerCase()];}));
+      var s=splitRunTogether(bi,digits);
+      return s?b+" "+s.chapter+":"+s.verse:m;});
   /* Book chapter C verse V (through/to V2) */
   t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+chapter\\s+("+N+")\\s+verses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
     function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
@@ -426,10 +455,21 @@ function normalizeSpoken(text){
   t=t.replace(new RegExp("\\bverses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
     function(m,v,v2){var vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
       if(!vn)return m;return "verse "+vn+(v2n&&v2n>vn?"-"+v2n:"");});
+  /* Book + spelled chapter only: "John fifteen" -> John 15 */
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+("+N+")(?=\\s+(?:and|but|so|then|we|there|is|says|said|today|tonight)|\\s*[.!?,;]|\\s*$)","gi"),
+    function(m,b,c){
+      if(/^\d+$/.test(c.trim()))return m;
+      var cn=spokenNumVal(c);if(!cn)return m;
+      var bi=bookIndexOf(b.replace(/^(first|second|third)\s+/i,function(x){return {first:"1 ",second:"2 ",third:"3 "}[x.trim().toLowerCase()];}));
+      if(bi>=0&&cn>CHAPTER_COUNTS[bi])return m;
+      return b+" "+cn;});
   t=t.replace(/\b(first|second|third)\s+(corinthians|thessalonians|timothy|peter|john|samuel|kings|chronicles)\b/gi,function(m,a,b){return a[0].toUpperCase()+a.slice(1).toLowerCase()+" "+b[0].toUpperCase()+b.slice(1).toLowerCase();});
   return t.trim();
 }
-function detectSpoken(text,opts){return detect(normalizeSpoken(text),opts);}
+function detectSpoken(text,opts){
+  opts=Object.assign({chapterMentions:true},opts||{});
+  return detect(normalizeSpoken(text),opts);
+}
 
 var api={BOOKS:BOOKS,detect:detect,normalizeSpoken:normalizeSpoken,detectSpoken:detectSpoken,spokenNumVal:spokenNumVal,refLabel:refLabel,verseCount:verseCount,
   classifyLines:classifyLines,outlinePaths:outlinePaths,cleanupExtracted:cleanupExtracted,
