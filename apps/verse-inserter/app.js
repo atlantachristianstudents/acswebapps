@@ -854,4 +854,117 @@ $("docText").value=doc.text;
 setSidebar(!!settings.sidebarHidden&&!!doc.text.trim());
 render();
 autoFetch();
+/* ---------- guided tour ---------- */
+var TOUR_KEY="verse-inserter-tour-done";
+function tourMobile(){return window.matchMedia("(max-width:760px)").matches;}
+var tourSteps=[
+ {title:"Start here — add your document",
+  body:"Upload a PDF, Word, RTF, text file or image, or paste your outline in the box. Just looking? Load the ministry example to see it work.",
+  target:function(){return $("fileInput");},
+  before:function(){setSidebar(false);},
+  action:{label:"Load ministry example",run:function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");}}},
+ {title:"Check what got detected",
+  body:"Verse references are highlighted and the verse text is fetched automatically. Tap any highlight — or open Verses / Review — to turn off a misread, correct a reference, pin the book and chapter, or decide on uncertain and long passages.",
+  target:function(){
+    if(tourMobile())return $("versesBtn");
+    var m=document.querySelector("mark.ref");return m||$("reviewBtn");},
+  before:function(){if(tourMobile())setSidebar(true);}},
+ {title:"Customize how verses look",
+  body:"Open Customize verses and pick a look from the design board — simple text, quote bar, shaded card and more — then fine-tune labels, verse numbers, spacing and density.",
+  target:function(){return $("customizeBtn");},
+  before:function(){if(tourMobile())setSidebar(true);}},
+ {title:"Clean result — copy or download",
+  body:"Switch to Clean result for the finished document with no highlighting. Copy it with formatting, or download it as .txt or .html. That's it — you're ready!",
+  target:function(){return $("tabResult");},
+  before:function(){if(tourMobile())setSidebar(true);}}
+];
+var tourEl=null,tourStep=0,tourPrevFocus=null;
+function tourDone(){try{localStorage.setItem(TOUR_KEY,"1");}catch(_){}}
+function endTour(){
+  if(!tourEl)return;
+  tourDone();
+  tourEl.remove();tourEl=null;
+  if(tourMobile()&&doc.text.trim())setSidebar(true);
+  document.removeEventListener("keydown",tourKeys,true);
+  window.removeEventListener("resize",positionTour);
+  if(tourPrevFocus&&tourPrevFocus.focus)tourPrevFocus.focus();
+}
+function tourKeys(e){
+  if(!tourEl)return;
+  if(e.key==="Escape"){e.preventDefault();endTour();}
+  else if(e.key==="Tab"){
+    var btns=[].slice.call(tourEl.querySelectorAll("button:not([disabled])"));
+    if(!btns.length)return;
+    var first=btns[0],last=btns[btns.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+  }
+  else if(e.key==="ArrowRight"){showTourStep(tourStep+1);}
+  else if(e.key==="ArrowLeft"){showTourStep(tourStep-1);}
+}
+function positionTour(){
+  if(!tourEl)return;
+  var step=tourSteps[tourStep],target=step.target();
+  var ring=tourEl.querySelector(".tour-ring"),pop=tourEl.querySelector(".tour-pop");
+  if(!target){ring.style.display="none";return;}
+  var r=target.getBoundingClientRect(),pad=6;
+  ring.style.display="block";
+  ring.style.left=(r.left-pad)+"px";ring.style.top=(r.top-pad)+"px";
+  ring.style.width=(r.width+pad*2)+"px";ring.style.height=(r.height+pad*2)+"px";
+  var pw=Math.min(360,window.innerWidth-24);
+  pop.style.width=pw+"px";
+  var ph=pop.offsetHeight||220;
+  var left=Math.max(12,Math.min(r.left,window.innerWidth-pw-12));
+  var top=r.bottom+14;
+  if(top+ph>window.innerHeight-12)top=r.top-ph-14;
+  if(top<12)top=Math.max(12,window.innerHeight-ph-12);
+  pop.style.left=left+"px";pop.style.top=top+"px";
+}
+function showTourStep(i){
+  if(i<0)return;
+  if(i>=tourSteps.length){endTour();return;}
+  tourStep=i;
+  var step=tourSteps[i];
+  if(step.before)step.before();
+  var pop=tourEl.querySelector(".tour-pop");
+  var dots=tourSteps.map(function(_,j){
+    return "<span class=\"tour-dot"+(j===i?" on":"")+"\" aria-hidden=\"true\"></span>";}).join("");
+  pop.innerHTML=
+    "<p class=\"tour-count\">Step "+(i+1)+" of "+tourSteps.length+"</p>"+
+    "<h2>"+esc(step.title)+"</h2><p>"+esc(step.body)+"</p>"+
+    (step.action?"<div class=\"row\"><button type=\"button\" class=\"tour-action\">"+esc(step.action.label)+"</button></div>":"")+
+    "<div class=\"tour-nav\">"+
+    "<button type=\"button\" class=\"tour-skip\">Skip tour</button>"+
+    "<span class=\"tour-dots\">"+dots+"</span>"+
+    (i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
+    "<button type=\"button\" class=\"primary tour-next\">"+(i===tourSteps.length-1?"Done":"Next")+"</button>"+
+    "</div>";
+  pop.setAttribute("aria-label","Guided tour, step "+(i+1)+" of "+tourSteps.length+": "+step.title);
+  pop.querySelector(".tour-skip").onclick=endTour;
+  pop.querySelector(".tour-next").onclick=function(){showTourStep(tourStep+1);};
+  var back=pop.querySelector(".tour-back");
+  if(back)back.onclick=function(){showTourStep(tourStep-1);};
+  var act=pop.querySelector(".tour-action");
+  if(act)act.onclick=function(){step.action.run();showTourStep(tourStep+1);};
+  var target=step.target();
+  if(target&&target.scrollIntoView)target.scrollIntoView({block:"center",behavior:"smooth"});
+  setTimeout(function(){positionTour();pop.querySelector(".tour-next").focus();},60);
+  setTimeout(positionTour,380);
+}
+function startTour(){
+  if(tourEl)return;
+  tourPrevFocus=document.activeElement;
+  tourEl=document.createElement("div");
+  tourEl.className="tour";
+  tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\"></div>"+
+    "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\"></div>";
+  document.body.appendChild(tourEl);
+  document.addEventListener("keydown",tourKeys,true);
+  window.addEventListener("resize",positionTour);
+  showTourStep(0);
+}
+$("tourBtn").onclick=startTour;
+try{
+  if(!localStorage.getItem(TOUR_KEY))setTimeout(startTour,600);
+}catch(_){}
 })();
