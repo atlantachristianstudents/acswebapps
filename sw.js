@@ -1,9 +1,10 @@
 // ACS Web Apps home-page service worker: lets the app directory open offline.
-// - Navigations to the home page are network-first (new versions show up when online).
-// - Other home-page files and the Inter font are stale-while-revalidate.
+// - Navigations and shell code/data are network-first (new versions and the
+//   app registry show up on first load when online; cache is offline fallback).
+// - Icons and the Inter font are stale-while-revalidate.
 // - Everything under apps/ is left alone: each app has its own service worker and cache.
 // Bump VERSION whenever index.html, manifest.json, sw.js or anything in SHELL changes.
-const VERSION = "acswebapps-home-v57";
+const VERSION = "acswebapps-home-v58";
 const SHELL = [
   "./",
   "index.html",
@@ -63,5 +64,7 @@ self.addEventListener("fetch", (e) => {
   // Leave the apps (and their own service workers) alone.
   const scopePath = new URL(self.registration.scope).pathname;
   if (url.pathname.startsWith(scopePath + "apps/")) return;
-  e.respondWith(req.mode === "navigate" ? networkFirst(req) : staleWhileRevalidate(req));
+  const shellPath = url.pathname.slice(scopePath.length);
+  const shellCode = ["", "index.html", "manifest.json", "assets/apps.js", "assets/main.js", "assets/style.css"].includes(shellPath);
+  e.respondWith(req.mode === "navigate" || shellCode ? networkFirst(req) : staleWhileRevalidate(req));
 });
