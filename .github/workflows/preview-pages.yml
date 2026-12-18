@@ -850,7 +850,7 @@ jobs:
 
           echo "All eligible older deployments were processed successfully."
 
-      - name: Update PR comment
+      - name: Create PR comment
         if: success()
         uses: actions/github-script@v8
         env:
@@ -860,8 +860,6 @@ jobs:
         with:
           script: |
             try {
-              const marker = "<!-- pr-preview-deployment -->";
-
               const action = process.env.ACTION;
               const number = Number(process.env.PR_NUMBER);
               const project = process.env.CLOUDFLARE_PAGES_PROJECT;
@@ -869,9 +867,7 @@ jobs:
               const url = `https://pr-${number}.${project}.pages.dev/`;
 
               const body = action === "remove"
-                ? `${marker}
-
-            ## PR preview cleanup completed
+                ? `## PR preview cleanup completed
 
             Older preview deployments have been deleted.
 
@@ -880,65 +876,37 @@ jobs:
             **Remaining preview URL:** ${url}
 
             The shared Pages project and production deployments are untouched.`
-                : `${marker}
-
-            ## PR preview deployed
+                : `## PR preview deployed
 
             Your new preview deployment is ready:
 
             **${url}**
 
-            A fresh deployment was requested for this commit. Older deployments for this PR are cleaned up automatically.
+            A fresh deployment was created for this commit. Older deployments for this PR are cleaned up automatically.
 
             New commits to this PR deploy automatically. Use \`/deploy-preview\` or \`/update-preview\` to force a fresh deployment.
 
             Use \`/remove-preview\` to clean up older deployments.`;
 
               core.info("================================");
-              core.info("UPDATING PR PREVIEW COMMENT");
+              core.info("CREATING NEW PR PREVIEW COMMENT");
               core.info(`PR: #${number}`);
               core.info(`Action: ${action}`);
               core.info(`Preview: ${url}`);
               core.info("================================");
 
-              const comments = await github.paginate(
-                github.rest.issues.listComments,
-                {
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: number,
-                  per_page: 100
-                }
-              );
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: number,
+                body
+              });
 
-              const existing = comments.find(
-                comment => comment.body?.includes(marker)
-              );
-
-              if (existing) {
-                await github.rest.issues.updateComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  comment_id: existing.id,
-                  body
-                });
-
-                core.info("Successfully updated existing comment.");
-
-              } else {
-                await github.rest.issues.createComment({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  issue_number: number,
-                  body
-                });
-
-                core.info("Successfully created new comment.");
-              }
+              core.info("Successfully created a new PR comment.");
 
             } catch (error) {
               core.error("================================");
-              core.error("PR COMMENT UPDATE FAILED");
+              core.error("PR COMMENT CREATION FAILED");
               core.error("================================");
               core.error(`Name: ${error.name}`);
               core.error(`Message: ${error.message}`);
@@ -946,24 +914,15 @@ jobs:
 
               if (error.response) {
                 core.error("Complete GitHub API response:");
-
-                core.error(
-                  JSON.stringify(error.response.data, null, 2)
-                );
+                core.error(JSON.stringify(error.response.data, null, 2));
 
                 core.error("Response headers:");
-
-                core.error(
-                  JSON.stringify(error.response.headers, null, 2)
-                );
+                core.error(JSON.stringify(error.response.headers, null, 2));
               }
 
               if (error.errors) {
                 core.error("Additional errors:");
-
-                core.error(
-                  JSON.stringify(error.errors, null, 2)
-                );
+                core.error(JSON.stringify(error.errors, null, 2));
               }
 
               core.error(error.stack || "Stack trace unavailable.");
