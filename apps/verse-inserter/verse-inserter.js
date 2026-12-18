@@ -87,12 +87,13 @@ nineteen:19,twenty:20,"twenty-one":21,"twenty-two":22,"twenty-three":23,"twenty-
 function numVal(s){ s=String(s).toLowerCase(); return /^\d+$/.test(s)?parseInt(s,10):(NUM_WORDS[s]||null); }
 var NUM_SRC="(?:\\d{1,3}|"+Object.keys(NUM_WORDS).sort(function(a,b){return b.length-a.length;}).join("|")+")";
 
-function refLabel(book,chapter,v1,v2,style,asWritten){
+function refLabel(book,chapter,v1,v2,style,asWritten,partStart,partEnd){
   if(style==="aswritten"&&asWritten) return asWritten;
   var name = style==="abbr" ? BOOKS[book][1] : BOOKS[book][0];
   if(v1==null) return name+" "+chapter;
-  var s=name+" "+chapter+":"+v1;
-  if(v2&&v2!==v1) s+="-"+v2;
+  var s=name+" "+chapter+":"+v1+(partStart||"");
+  if(v2&&v2!==v1) s+="-"+v2+(partEnd||"");
+  else if(partEnd&&partEnd!==partStart) s+="-"+v2+partEnd;
   return s;
 }
 function verseCount(r){
@@ -144,8 +145,8 @@ function detect(text, opts){
 
   /* Master scanning regex. Order matters. */
   var re=new RegExp([
-    /* 1 full ref Book C:V[-V| -C:V][ab] with optional continuation handled later */
-    "(?<full>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<fc>\\d{1,3}):(?<fv>\\d{1,3})(?<fh>[ab])?(?:\\s*[-–—]\\s*(?:(?<fec>\\d{1,3}):)?(?<fev>\\d{1,3})(?<feh>[ab])?)?)",
+    /* 1 full ref Book C:V[-V| -C:V][a-d] with optional continuation handled later */
+    "(?<full>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<fc>\\d{1,3}):(?<fv>\\d{1,3})(?<fh>[a-d])?(?:\\s*[-–—]\\s*(?:(?<fec>\\d{1,3}):)?(?<fev>\\d{1,3})(?<feh>[a-d])?)?)",
     /* 2 book + chapter only: Book C (not followed by : or digit) */
     "(?<bookchap>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<bcc>\\d{1,3})(?!\\s*[:\\d]))",
     /* 3 book of X / in X mention */
@@ -153,9 +154,9 @@ function detect(text, opts){
     /* 4 chapter N verse M / chapter N */
     "(?<chapverse>\\b[Cc]hapter\\s+(?<cvc>"+NUM_SRC+")(?:\\s*,?\\s*(?:verse|verses|v\\.|vv\\.)\\s*(?<cvv>\\d{1,3})(?:\\s*[-–—]\\s*(?<cve>\\d{1,3}))?)?)",
     /* 5 bare verse(s) N[-M], v. N, vv. N-M */
-    "(?<bareverse>\\b(?:[Vv]erses?\\s+|vv?\\.\\s*)(?<bvv>\\d{1,3})(?<bvh>[ab])?(?:\\s*[-–—]\\s*(?<bve>\\d{1,3})(?<bveh>[ab])?)?)",
+    "(?<bareverse>\\b(?:[Vv]erses?\\s+|vv?\\.\\s*)(?<bvv>\\d{1,3})(?<bvh>[a-d])?(?:\\s*[-–—]\\s*(?<bve>\\d{1,3})(?<bveh>[a-d])?)?)",
     /* 6 bare C:V[-V] (parenthetical or standalone) */
-    "(?<barecv>\\(\\s*(?<bcvc>\\d{1,3}):(?<bcvv>\\d{1,3})(?<bcvh>[ab])?(?:\\s*[-–—]\\s*(?<bcve>\\d{1,3}))?\\s*\\)|(?<![\\d:])(?<bcvc2>\\d{1,3}):(?<bcvv2>\\d{1,3})(?<bcvh2>[ab])?(?:\\s*[-–—]\\s*(?<bcve2>\\d{1,3}))?(?![\\d:]))"
+    "(?<barecv>\\(\\s*(?<bcvc>\\d{1,3}):(?<bcvv>\\d{1,3})(?<bcvh>[a-d])?(?:\\s*[-–—]\\s*(?<bcve>\\d{1,3}))?\\s*\\)|(?<![\\d:])(?<bcvc2>\\d{1,3}):(?<bcvv2>\\d{1,3})(?<bcvh2>[a-d])?(?:\\s*[-–—]\\s*(?<bcve2>\\d{1,3}))?(?![\\d:]))"
   ].join("|"),"g");
 
   var pinIdx=0, m;
@@ -176,9 +177,10 @@ function detect(text, opts){
       /* ambiguous short forms need the C:V we already have — ok */
       var r=addRef({start:start,end:end,text:m[0],book:bi,chapter:+g.fc,
         verseStart:+g.fv,verseEnd:g.fev?+g.fev:+g.fv,endChapter:g.fec?+g.fec:null,
-        half:g.fh||g.feh||null,parenthetical:paren,inferred:false,
+        half:g.fh||g.feh||null,partStart:g.fh||null,partEnd:g.feh||null,
+        parenthetical:paren,inferred:false,
         asWritten:m[0].replace(/\s+/g," ")});
-      if(g.fh||g.feh) r.flags.push({type:"verse",reason:"Half-verse citation ("+m[0]+") — whole verse will be shown."});
+      if(g.fh||g.feh) r.flags.push({type:"part",reason:"Partial-verse citation ("+m[0]+") — confirm which portion of the verse it points to."});
       if(r.endChapter&&r.endChapter!==r.chapter) r.flags.push({type:"verse",reason:"Range crosses chapters."});
       longFlag(r);
       if(!(paren&&ctx.book!==null&&ctx.book!==bi)){
@@ -266,9 +268,10 @@ function detect(text, opts){
       }else{
         var r5=addRef({start:start,end:end,text:m[0],book:ctx.book,chapter:ctx.chapter,
           verseStart:+g.bvv,verseEnd:g.bve?+g.bve:+g.bvv,inferred:true,parenthetical:paren,
-          half:g.bvh||g.bveh||null,
-          asWritten:BOOKS[ctx.book][1]+" "+ctx.chapter+":"+g.bvv});
-        if(g.bvh||g.bveh) r5.flags.push({type:"verse",reason:"Half-verse citation — whole verse will be shown."});
+          half:g.bvh||g.bveh||null,partStart:g.bvh||null,partEnd:g.bveh||null,
+          asWritten:BOOKS[ctx.book][1]+" "+ctx.chapter+":"+g.bvv+(g.bvh||"")+
+            (g.bve?"-"+g.bve+(g.bveh||""):"")});
+        if(g.bvh||g.bveh) r5.flags.push({type:"part",reason:"Partial-verse citation — confirm which portion of the verse it points to."});
         contextAgeFlag(r5); longFlag(r5);
       }
     }
@@ -284,8 +287,10 @@ function detect(text, opts){
       }
       var r6=addRef({start:start,end:end,text:m[0],book:ctx.book,chapter:bc,
         verseStart:bv,verseEnd:be?+be:bv,inferred:true,parenthetical:paren,
-        half:g.bcvh||g.bcvh2||null,
-        asWritten:BOOKS[ctx.book][1]+" "+bc+":"+bv});
+        half:g.bcvh||g.bcvh2||null,partStart:g.bcvh||g.bcvh2||null,partEnd:null,
+        asWritten:BOOKS[ctx.book][1]+" "+bc+":"+bv+(g.bcvh||g.bcvh2||"")+
+          (be?"-"+be:"")});
+      if(g.bcvh||g.bcvh2) r6.flags.push({type:"part",reason:"Partial-verse citation — confirm which portion of the verse it points to."});
       contextAgeFlag(r6); longFlag(r6);
       /* bare C:V in current book sets chapter context (e.g. (5:13) then (v. 14)) */
       ctx.chapter=bc; ctx.para=r6.para; ctx.source=m[0];

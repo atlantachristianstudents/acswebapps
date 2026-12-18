@@ -130,3 +130,40 @@ box-shadow:0 12px 40px rgb(0 0 0/.35);max-height:calc(100vh - 24px);overflow:aut
 #tourBtn{order:9;flex:.55;font-size:.82rem;padding-inline:.2rem}
 .tour-pop{padding:1rem}
 }
+
+/* Save as dropdown */
+.save-wrap{position:relative;display:inline-block}
+.save-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:var(--surface);
+border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 32px rgb(0 0 0/.22);
+padding:.4rem;display:flex;flex-direction:column;min-width:230px}
+.save-menu[hidden]{display:none}
+.save-menu button{border:0;background:none;text-align:left;border-radius:8px;min-height:44px;padding:.55rem .7rem}
+.save-menu button:hover,.save-menu button:focus-visible{background:var(--accent-soft)}
+/* Review bulk decisions */
+.bulk{border:1px solid var(--border);border-radius:12px;padding:.8rem .9rem;margin:.6rem 0;background:var(--bg)}
+.bulk h3{margin:.1rem 0 .5rem;font-size:.95rem}
+.bulk input[type=number]{width:4.5rem;min-height:44px}
+.bulk .row button{min-height:44px}
+@media(max-width:760px){
+#outlineBtn{order:11;flex:1}
+.tabs .save-wrap{flex:1}
+.tabs .save-wrap>button{width:100%}
+.save-menu{left:auto;right:0;min-width:min(260px,86vw)}
+}
+/* Print / PDF: clean result only */
+@media print{
+header,aside,.tabs,#fetchBar,.banner,.acswebapps-help,#acswebapps-directory-home,main>p.muted{display:none!important}
+body{background:#fff;color:#000}
+main{max-width:none;padding:0}
+.sheet{border:0;box-shadow:none;border-radius:0;padding:0}
+.verse-block{break-inside:avoid}
+hr{border:0}
+}
+
+.part-verse{border:1px solid var(--border);border-radius:10px;padding:.6rem .8rem;margin:.5rem 0;background:var(--bg);line-height:1.6}
+.part-verse mark{background:var(--hl);color:inherit;border-radius:3px;padding:0 2px}
+
+.part-manual .word{border:0;background:none;padding:.15rem .1rem;min-height:36px;border-radius:6px;font:inherit}
+.part-manual .word:hover,.part-manual .word:focus-visible{background:var(--accent-soft)}
+.part-manual .word.in-seg{background:var(--hl)}
+@media(max-width:760px){.part-manual .word{min-height:44px}}

@@ -48,10 +48,137 @@ function showText(r){
 }
 function truncateCount(r){
   var d=longDecision(r);
-  if(d==="truncate")return settings.truncateTo;
+  if(d==="truncate")return decision(r).truncateTo||settings.truncateTo;
   if(!d&&settings.longBehavior==="truncate"&&r.flags.some(function(f){return f.type==="long";}))
     return settings.truncateTo;
   return null;
+}
+function verseCount(r){
+  var data=verseTexts[r.id];
+  if(data&&data.verses&&data.verses.length)return data.verses.length;
+  if(r.wholeChapter)return Infinity;
+  var n=(r.verseEnd||r.verseStart)-(r.verseStart||1)+1;
+  if(r.endChapter&&r.endChapter!==r.chapter)n+=r.verseEnd||0;
+  return Math.max(n,1);
+}
+function labelFor(r,style){
+  var vs=settings.verseStyle;
+  return VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,
+    style||vs.labelStyle,r.asWritten,r.partStart,r.partEnd);
+}
+/* ---- partial-verse (a/b/c) segmentation ----
+   The suffix names a successive portion as the citing outline segmented
+   it, not a fixed fraction. Propose a boundary from punctuation/poetic
+   lines + document context; user confirms/adjusts in Review. */
+function candidateBoundaries(text){
+  var out=[],m;
+  function add(offset,endOffset,rank,label){
+    if(offset<=0||offset>=text.length*0.8)return;
+    var near=out.filter(function(b){return Math.abs(b.offset-offset)<3;})[0];
+    if(near){if(rank>near.rank){near.offset=offset;near.endOffset=endOffset;
+      near.rank=rank;near.label=label;}return;}
+    out.push({offset:offset,endOffset:endOffset,rank:rank,label:label});
+  }
+  var re=/(\.|!|\?|--|\u2014|;|:| \/ |,)/g;
+  while((m=re.exec(text))!==null){
+    var tok=m[1],after=m.index+tok.length;
+    while(after<text.length&&text[after]===" ")after++;
+    if(tok==="."||tok==="!"||tok==="?")add(after,m.index+1,5,"sentence break");
+    else if(tok==="--"||tok==="\u2014")add(after,m.index,4,"em dash");
+    else if(tok===";"||tok===":")add(after,m.index+1,4,tok===";"?"semicolon":"colon");
+    else if(tok===" / ")add(after,m.index,3,"poetic line");
+    else if(tok===",")add(after,m.index+1,2,"comma clause");
+  }
+  return out.sort(function(a,b){return a.offset-b.offset;});
+}
+function docPartLetters(r){
+  var letters=[];
+  detected.refs.forEach(function(x){
+    if(x.book===r.book&&x.chapter===r.chapter&&x.verseStart===r.verseStart&&x.partStart)
+      letters.push(x.partStart);
+  });
+  return letters;
+}
+function proposeStart(text,letter,letters){
+  var L=letter.charCodeAt(0)-97;
+  if(L<=0)return {offset:0,endOffset:0,rank:9,label:"verse start"};
+  var all=candidateBoundaries(text);
+  var pool=all.filter(function(b){return b.rank>=4;});
+  if(!pool.length)pool=all.filter(function(b){return b.rank>=3;});
+  if(!pool.length)pool=all;
+  if(!pool.length)return null;
+  var hasNext=letters.some(function(x){return x.charCodeAt(0)-97>L;});
+  var hasPrev=letters.some(function(x){return x.charCodeAt(0)-97<L;});
+  /* Fine-grained segmentation in this document (neighbouring letters
+     cited): boundaries are ordinal. Coarse single letter: heuristic. */
+  if(hasNext||hasPrev)return pool[Math.min(L,pool.length-1)];
+  var maxRank=Math.max.apply(null,pool.map(function(b){return b.rank;}));
+  var strong=pool.filter(function(b){return b.rank===maxRank;});
+  /* Coarse default: earliest strong boundary that leaves a real first
+     portion (grouped clauses before it belong to "a"). */
+  for(var i=0;i<strong.length;i++)
+    if(strong[i].offset/text.length>=0.12)return strong[i];
+  return strong[strong.length-1];
+}
+function proposeSegment(r){
+  /* returns {start,end,whole,startLabel,endLabel,candidates} offsets into
+     the first verse (start) / last verse (end) text */
+  var data=verseTexts[r.id];
+  if(!data||!data.verses||!data.verses.length)return null;
+  var first=data.verses[0].text,last=data.verses[data.verses.length-1].text;
+  var seg={start:0,end:last.length,whole:false,candidates:candidateBoundaries(first)};
+  var letters=docPartLetters(r);
+  if(r.partStart&&r.partStart!=="a"){
+    var b=proposeStart(first,r.partStart,letters);
+    if(b){seg.start=b.offset;seg.startLabel=b.label;}
+  }
+  var single=data.verses.length===1;
+  if(single&&r.partStart){
+    var L=r.partStart.charCodeAt(0)-97;
+    var next=letters.filter(function(x){return x.charCodeAt(0)-97===L+1;})[0];
+    if(next){
+      var nb=proposeStart(first,next,letters);
+      if(nb)seg.end=nb.endOffset;
+    }else if(r.partStart==="a"){
+      var pool=candidateBoundaries(first).filter(function(x){return x.rank>=3;});
+      if(!pool.length)pool=candidateBoundaries(first);
+      /* end of "a" is where "b" would start */
+      var bb=proposeStart(first,"b",letters.concat(["b"]));
+      if(bb)seg.end=bb.endOffset;
+      else if(pool.length)seg.end=pool[0].endOffset;
+    }
+  }
+  if(r.partEnd&&!single){
+    var pool2=candidateBoundaries(last).filter(function(x){return x.rank>=3;});
+    if(!pool2.length)pool2=candidateBoundaries(last);
+    var idx=r.partEnd.charCodeAt(0)-97;
+    if(pool2.length)seg.end=pool2[Math.min(idx,pool2.length-1)].endOffset;
+    seg.candidates=candidateBoundaries(last);
+  }
+  return seg;
+}
+function segmentFor(r){
+  var d=decision(r);
+  if(d.segment)return d.segment;
+  if(r.partStart||r.partEnd)return proposeSegment(r);
+  return null;
+}
+function applySegment(r,list){
+  var seg=segmentFor(r);
+  if(!seg||seg.whole||!list.length)return list;
+  var out=list.map(function(v){return {verse:v.verse,text:v.text};});
+  if(seg.start>0)out[0].text=out[0].text.slice(seg.start).replace(/^\s*\/\s*/,"").trim();
+  var li=out.length-1;
+  /* end offset is into the original last-verse text; if start also applied
+     to the same verse, adjust */
+  var end=seg.end;
+  if(li===0&&seg.start>0){
+    var orig=list[0].text;
+    out[0].text=orig.slice(seg.start,end).replace(/^\s*\/\s*/,"").trim();
+  }else if(end<out[li].text.length){
+    out[li].text=out[li].text.slice(0,end).trim();
+  }
+  return out;
 }
 function reviewItems(){
   var items=[];
@@ -59,7 +186,10 @@ function reviewItems(){
     if(isOff(r))return;
     var d=decision(r);
     r.flags.forEach(function(f){
-      if(f.type==="long"){
+      if(f.type==="part"){
+        if(!(d.segment&&d.segment.confirmed))
+          items.push({ref:r,type:"part",reason:f.reason});
+      }else if(f.type==="long"){
         if(!d.long&&settings.longBehavior==="ask")
           items.push({ref:r,type:"long",reason:f.reason});
       }else if(!d.confirmed){
@@ -258,17 +388,17 @@ function fetchVerses(isRetry){
   }).catch(function(e){fail(e.message+" Retrying automatically…");});
 }
 /* ---------- rendering ---------- */
-function verseBlockHTML(r,forExport){
+function verseBlockHTML(r,forExport,collapsible){
   var vs=settings.verseStyle;
   var data=verseTexts[r.id];
-  var label=VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,vs.labelStyle,r.asWritten);
+  var label=labelFor(r);
   var body="";
   if(!data){
     body="["+label+" — loading verse text…]";
   }else if(data.error){
     body="["+label+" — "+esc(data.error)+"]";
   }else{
-    var list=data.verses.slice();
+    var list=applySegment(r,data.verses.slice());
     var trunc=truncateCount(r);
     var note="";
     if(trunc&&list.length>trunc){list=list.slice(0,trunc);
@@ -291,15 +421,19 @@ function verseBlockHTML(r,forExport){
   var cls="verse-block"+(vs.block==="plain"?" plain":vs.block==="shaded"?" shaded":
     vs.block==="centered"?" centered":"");
   var style=vs.italic?"font-style:italic":"";
+  if(collapsible){
+    return "<details class=\""+cls+"\" open"+(style?" style=\""+style+"\"":"")+
+      "><summary>"+refHtml+"</summary><div class=\"vbody\">"+body+"</div></details>";
+  }
   return "<div class=\""+cls+"\""+(style?" style=\""+style+"\"":"")+">"+inner+"</div>";
 }
 function verseBlockText(r){
   var vs=settings.verseStyle;
   var data=verseTexts[r.id];
-  var label=VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,vs.labelStyle,r.asWritten);
+  var label=labelFor(r);
   if(!data)return "    ["+label+" — verse text unavailable]";
   if(data.error)return "    ["+label+" — "+data.error+"]";
-  var list=data.verses.slice(),trunc=truncateCount(r),note="";
+  var list=applySegment(r,data.verses.slice()),trunc=truncateCount(r),note="";
   if(trunc&&list.length>trunc){list=list.slice(0,trunc);note=" … ["+label+" truncated]";}
   var body=list.map(function(v){
     return (vs.verseNumbers&&v.verse!=null&&list.length>1?v.verse+" ":"")+cleanVerseText(v.text);
@@ -318,7 +452,7 @@ function paragraphs(){
     out.push({text:p,start:start,end:start+p.length});idx=start+p.length;});
   return out;
 }
-function renderDocument(mode){ /* mode: preview | result ; returns {html,text} */
+function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {html,text} */
   var paras=paragraphs();
   var lines=VI.classifyLines(doc.text);
   var paths=VI.outlinePaths(lines);
@@ -383,7 +517,7 @@ function renderDocument(mode){ /* mode: preview | result ; returns {html,text} *
   }
   var placement=settings.placement;
   var htmlParts=[],textParts=[];
-  function collectedHTML(){return activeRefs.map(function(r){return verseBlockHTML(r,mode==="result");}).join("");}
+  function collectedHTML(){return activeRefs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join("");}
   function collectedText(){return activeRefs.map(verseBlockText).join("\n\n");}
   if(placement==="top"||placement==="newpage-before"){
     htmlParts.push(collectedHTML());textParts.push(collectedText());
@@ -392,17 +526,17 @@ function renderDocument(mode){ /* mode: preview | result ; returns {html,text} *
   paras.forEach(function(p,pi){
     var rs=refsIn(p);
     if(placement==="above"&&rs.length){
-      htmlParts.push(rs.map(function(r){return verseBlockHTML(r);}).join(""));
+      htmlParts.push(rs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join(""));
       textParts.push(rs.map(verseBlockText).join("\n\n"));
     }
     htmlParts.push(paraHTML(p,pi));
     textParts.push(p.text.replace(/\*\*([^*]+)\*\*/g,"$1").replace(/\*([^*]+)\*/g,"$1"));
     if(placement==="inline"&&rs.length){
-      htmlParts.push(rs.map(function(r){return verseBlockHTML(r);}).join(""));
+      htmlParts.push(rs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join(""));
       textParts.push(rs.map(verseBlockText).join("\n\n"));
     }
     if(placement==="below"&&rs.length){
-      htmlParts.push(rs.map(function(r){return verseBlockHTML(r);}).join(""));
+      htmlParts.push(rs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join(""));
       textParts.push(rs.map(verseBlockText).join("\n\n"));
     }
   });
@@ -498,19 +632,112 @@ function toggleRef(r){
 
 /* ---------- review queue ---------- */
 function openReview(){$("reviewDialog").showModal();renderReview();}
+var bulkMsg="";var partMode={}; /* refId -> manual|another */
+function longRefs(){return detected.refs.filter(function(r){
+  return !isOff(r)&&r.flags.some(function(f){return f.type==="long";});});}
+function renderReviewBulk(){
+  var longs=longRefs();
+  var undecided=longs.filter(function(r){return !longDecision(r);}).length;
+  var uncertain=detected.refs.filter(function(r){
+    return !isOff(r)&&!r.unresolved&&!decision(r).confirmed&&
+      r.flags.some(function(f){return f.type!=="long"&&f.type!=="part";});});
+  $("reviewBulk").innerHTML=
+    "<div class=\"bulk\"><h3>Bulk decisions</h3>"+
+    "<p class=\"muted\">"+longs.length+" long passage"+(longs.length===1?"":"s")+
+    " ("+undecided+" undecided) \u00b7 "+uncertain.length+" uncertain reference"+
+    (uncertain.length===1?"":"s")+".</p>"+
+    "<div class=\"row\">"+
+    "<button data-bulk=\"all\">Show all long passages ("+longs.length+")</button>"+
+    "<button data-bulk=\"none\">Show none, reference only ("+longs.length+")</button>"+
+    "</div><div class=\"row\" style=\"margin-top:.5rem\">"+
+    "<label>Truncate passages over <input type=\"number\" id=\"bulkN\" min=\"1\" value=\""+
+    settings.truncateTo+"\"> verses</label>"+
+    "<button data-bulk=\"truncate\">Truncate all over N</button>"+
+    "<button data-bulk=\"confirm\">Confirm all uncertain ("+uncertain.length+")</button>"+
+    "</div>"+(bulkMsg?"<p class=\"muted\" id=\"bulkStatus\">"+esc(bulkMsg)+"</p>":"")+"</div>";
+  Array.prototype.forEach.call($("reviewBulk").querySelectorAll("button[data-bulk]"),function(b){
+    b.onclick=function(){
+      var act=b.dataset.bulk,n=0;
+      if(act==="confirm"){
+        uncertain.forEach(function(r){
+          doc.decisions[r.id]=doc.decisions[r.id]||{};
+          doc.decisions[r.id].confirmed=true;n++;});
+        bulkMsg="Confirmed "+n+" uncertain reference"+(n===1?"":"s")+".";
+      }else if(act==="truncate"){
+        var limit=Math.max(1,+$("bulkN").value||settings.truncateTo);
+        longs.forEach(function(r){
+          if(verseCount(r)>limit){
+            doc.decisions[r.id]=doc.decisions[r.id]||{};
+            doc.decisions[r.id].long="truncate";
+            doc.decisions[r.id].truncateTo=limit;n++;}});
+        bulkMsg="Truncated "+n+" passage"+(n===1?"":"s")+" over "+limit+
+          " verses to the first "+limit+".";
+      }else{
+        longs.forEach(function(r){
+          doc.decisions[r.id]=doc.decisions[r.id]||{};
+          doc.decisions[r.id].long=act;delete doc.decisions[r.id].truncateTo;n++;});
+        bulkMsg=(act==="all"?"Showing all ":"Showing none of ")+n+
+          " long passage"+(n===1?"":"s")+".";
+      }
+      saveDoc();render();renderReview();
+    };});
+}
 function renderReview(){
   var types=[["all","All"],["context","Context reset"],["book","Book"],["chapter","Chapter"],
-    ["verse","Verse"],["long","Long passage"]];
+    ["verse","Verse"],["part","Verse part"],["long","Long passage"]];
   $("reviewFilters").innerHTML=types.map(function(t){
     return "<button class=\"small\" data-rf=\""+t[0]+"\" aria-pressed=\""+(reviewFilter===t[0])+"\">"+t[1]+"</button>";}).join("");
   Array.prototype.forEach.call($("reviewFilters").querySelectorAll("button"),function(b){
     b.onclick=function(){reviewFilter=b.dataset.rf;renderReview();};});
+  renderReviewBulk();
   var items=reviewItems().filter(function(i){return reviewFilter==="all"||i.type===reviewFilter;});
   $("reviewList").innerHTML=items.map(function(i,ix){
     var title=i.ref?(i.ref.unresolved?"? "+i.ref.text:
-      VI.refLabel(i.ref.book,i.ref.chapter,i.ref.verseStart,i.ref.verseEnd,"abbr")):i.mention.text;
-    var actions="";
-    if(i.type==="long"){
+      labelFor(i.ref,"abbr")):i.mention.text;
+    var actions="",extra="";
+    if(i.type==="part"){
+      var seg=segmentFor(i.ref),data=verseTexts[i.ref.id];
+      if(seg&&data&&data.verses&&data.verses.length){
+        var vt=data.verses[0].text;
+        var segEnd=data.verses.length===1?seg.end:vt.length;
+        var mode=partMode[i.ref.id]||"";
+        if(mode==="manual"){
+          var words=[],wm,wre=/\S+/g;
+          while((wm=wre.exec(vt))!==null)words.push({w:wm[0],at:wm.index});
+          extra="<div class=\"reason\">Manual: tap the exact word where the portion "+
+            (i.ref.partEnd&&!i.ref.partStart?"ends (portion is before it)":"starts")+".</div>"+
+            "<div class=\"part-verse part-manual\">"+words.map(function(wd){
+              var inSeg=wd.at>=seg.start&&wd.at<segEnd;
+              return "<button type=\"button\" class=\"word"+(inSeg?" in-seg":"")+
+                "\" data-ra=\"manualword\" data-ix=\""+ix+"\" data-at=\""+wd.at+"\">"+
+                esc(wd.w)+"</button>";
+            }).join(" ")+"</div>";
+        }else{
+          extra="<div class=\"part-verse\">"+esc(vt.slice(0,seg.start))+
+            "<mark>"+esc(vt.slice(seg.start,segEnd))+"</mark>"+
+            esc(vt.slice(segEnd))+"</div>"+
+            "<div class=\"reason\">Punctuation default highlighted"+
+            (seg.startLabel?" (split at "+esc(seg.startLabel)+")":"")+".</div>";
+          if(mode==="another"){
+            extra+="<div class=\"reason\">Another option \u2014 alternative split points:</div>"+
+              "<div class=\"row\">"+seg.candidates.map(function(c,ci){
+                return "<button class=\"small\" data-ra=\"split\" data-ix=\""+ix+
+                  "\" data-ci=\""+ci+"\">Split before \u201c"+
+                  esc(vt.slice(c.offset,c.offset+24).trim())+"\u2026\u201d ("+
+                  esc(c.label)+")</button>";
+              }).join("")+"</div>";
+          }
+        }
+      }else{
+        extra="<div class=\"reason\">Verse text loading\u2026</div>";
+      }
+      actions="<button class=\"small\" data-ra=\"confirmseg\" data-ix=\""+ix+"\">Accept</button>"+
+        "<button class=\"small\" data-ra=\"manual\" data-ix=\""+ix+"\" aria-pressed=\""+
+        (partMode[i.ref.id]==="manual")+"\">Manual</button>"+
+        "<button class=\"small\" data-ra=\"another\" data-ix=\""+ix+"\" aria-pressed=\""+
+        (partMode[i.ref.id]==="another")+"\">Another option</button>"+
+        "<button class=\"small\" data-ra=\"whole\" data-ix=\""+ix+"\">Use whole verse</button>";
+    }else if(i.type==="long"){
       actions="<button class=\"small\" data-ra=\"all\" data-ix=\""+ix+"\">Show all</button>"+
         "<button class=\"small\" data-ra=\"none\" data-ix=\""+ix+"\">Show none</button>"+
         "<button class=\"small\" data-ra=\"truncate\" data-ix=\""+ix+"\">Truncate</button>";
@@ -521,8 +748,8 @@ function renderReview(){
     }else{
       actions="<button class=\"small\" data-ra=\"pinmention\" data-ix=\""+ix+"\">Pin context here</button>";
     }
-    return "<div class=\"card\"><span class=\"chip warn\">"+esc(i.type)+"</span> <strong>"+
-      esc(title)+"</strong><div class=\"reason\">"+esc(i.reason)+"</div>"+
+    return "<div class=\"card\"><span class=\"chip warn\">"+esc(i.type==="part"?"Verse part":i.type)+"</span> <strong>"+
+      esc(title)+"</strong><div class=\"reason\">"+esc(i.reason)+"</div>"+extra+
       "<div class=\"row\">"+actions+"</div></div>";
   }).join("")||"<p class=\"muted\">Nothing to review. </p>";
   Array.prototype.forEach.call($("reviewList").querySelectorAll("button"),function(b){
@@ -531,6 +758,32 @@ function renderReview(){
       if(i.ref){
         doc.decisions[i.ref.id]=doc.decisions[i.ref.id]||{};
         if(act==="confirm")doc.decisions[i.ref.id].confirmed=true;
+        if(act==="manual"||act==="another"){
+          partMode[i.ref.id]=partMode[i.ref.id]===act?"":act;
+          renderReview();return;
+        }
+        if(act==="manualword"){
+          var seg2=segmentFor(i.ref)||{start:0,end:1e9};
+          var at=+b.dataset.at;
+          if(i.ref.partEnd&&!i.ref.partStart)
+            doc.decisions[i.ref.id].segment={start:0,end:at,whole:false,confirmed:true,manual:true};
+          else
+            doc.decisions[i.ref.id].segment={start:at,end:seg2.end,whole:false,confirmed:true,manual:true};
+          delete partMode[i.ref.id];
+          saveDoc();render();renderReview();return;
+        }
+        if(act==="confirmseg"||act==="whole"||act==="split"){
+          var seg=segmentFor(i.ref)||{start:0,end:1e9};
+          if(act==="whole")doc.decisions[i.ref.id].segment={start:0,end:1e9,whole:true,confirmed:true};
+          else if(act==="split"){
+            var cand=(seg.candidates||[])[+b.dataset.ci];
+            if(cand)doc.decisions[i.ref.id].segment=
+              {start:cand.offset,end:seg.end,whole:false,confirmed:true};
+          }else{
+            doc.decisions[i.ref.id].segment=
+              {start:seg.start,end:seg.end,whole:!!seg.whole,confirmed:true};
+          }
+        }
         if(act==="off")doc.decisions[i.ref.id].off=true;
         if(act==="all"||act==="none"||act==="truncate")doc.decisions[i.ref.id].long=act;
         saveDoc();render();renderReview();
@@ -694,10 +947,6 @@ function renderSettings(){
       [["ask","Ask each time — show all until I decide"],["all","Always show all"],
        ["none","Always show none (reference only)"],["truncate","Truncate (opt-in)"]],settings.longBehavior)+
     num("sTruncateTo","Truncate to first N verses",settings.truncateTo)+
-    sel("sIndent","Indentation",[["original","Original"],["flat","Flat"],["extend","Extended"]],settings.indentMode)+
-    sel("sPath","Outline path labels",[["off","Off"],["full","Full path on every point"],
-      ["from-abc","From A-B-C level down"],["abc-only","A-B-C level only"]],settings.pathLabels)+
-    sel("sPathStyle","Path label style",[["compact","Compact (IA3)"],["dotted","Dotted (I.A.3)"]],settings.pathStyle)+
     sel("sSource","Verse text source",[["version","Bible version (above)"],["api","My verse API"]],settings.source)+
     "<div class=\"field\"><label>Verse API base URL</label><input type=\"url\" id=\"sApi\" value=\""+esc(settings.apiBase)+"\"></div>"+
     "<p class=\"muted\">API contract: POST {base}/verses with {references:[{id,reference,book,chapter,verseStart,verseEnd}]}, returning {results:[{id,reference,text,translation?,verses?,error?}]}. "+
@@ -713,7 +962,6 @@ function renderSettings(){
   bind("sLongChapter","longChapter",function(el){return +el.value||4;});
   bind("sLongRange","longRange",function(el){return +el.value||5;});
   bind("sLongBehavior","longBehavior");bind("sTruncateTo","truncateTo",function(el){return +el.value||3;});
-  bind("sIndent","indentMode");bind("sPath","pathLabels");bind("sPathStyle","pathStyle");
   bind("sSource","source");bind("sApi","apiBase");
   $("sApiTest").onclick=function(){
     $("sApiStatus").textContent="Testing…";
@@ -724,6 +972,25 @@ function renderSettings(){
     .then(function(t){$("sApiStatus").textContent="Response: "+t.slice(0,160);})
     .catch(function(e){$("sApiStatus").textContent="Unreachable: "+e.message;});
   };
+}
+
+/* ---------- outline formatting panel ---------- */
+function renderOutline(){
+  function sel(id,label,options,val){
+    return "<div class=\"field\"><label>"+label+"</label><select id=\""+id+"\">"+
+      options.map(function(o){return "<option value=\""+o[0]+"\""+(String(o[0])===String(val)?" selected":"")+">"+o[1]+"</option>";}).join("")+
+      "</select></div>";}
+  $("outlineGrid").innerHTML=
+    sel("oIndent","Indentation",[["original","Original"],["flat","Flat"],["extend","Extended"]],settings.indentMode)+
+    sel("oPath","Outline path labels",[["off","Off"],["full","Full path on every point"],
+      ["from-abc","From A-B-C level down"],["abc-only","A-B-C level only"]],settings.pathLabels)+
+    sel("oPathStyle","Path label style",[["compact","Compact (IA3)"],["dotted","Dotted (I.A.3)"]],settings.pathStyle);
+  $("outlineExample").textContent=settings.pathLabels==="off"?
+    "Path labels are off \u2014 outline points show only their own numeral (I. A. 1.).":
+    "Example path label: "+(settings.pathStyle==="dotted"?"I.A.3":"IA3")+
+    " (Roman numeral I, point A, sub-point 3).";
+  [["oIndent","indentMode"],["oPath","pathLabels"],["oPathStyle","pathStyle"]].forEach(function(pair){
+    $(pair[0]).onchange=function(){settings[pair[1]]=this.value;saveSettings();renderOutline();render();};});
 }
 
 /* ---------- upload / extraction / OCR ---------- */
@@ -798,6 +1065,77 @@ function exportHTML(){
     out.html+"</body></html>";
 }
 
+function exportWord(){
+  var out=renderDocument("result");
+  var body=out.html.replace(/<hr[^>]*>/g,
+    "<br clear=\"all\" style=\"page-break-before:always\">");
+  return "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" "+
+    "xmlns:w=\"urn:schemas-microsoft-com:office:word\" "+
+    "xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta charset=\"utf-8\">"+
+    "<title>Verse Inserter result</title>"+
+    "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->"+
+    "<style>@page{margin:2cm}body{font:12pt/1.6 Georgia,serif}"+
+    ".heading{font-weight:bold;text-align:center}.verse-block{margin:.5em 0 .5em 1.2em;"+
+    "padding:.45em .8em;border-left:3pt solid #3b4bf5;background:#f2f4ff}"+
+    ".verse-block.plain{border:0;background:none;padding:0;margin-left:0}"+
+    ".verse-block.shaded{border:0}.verse-block.centered{text-align:center;border:0;background:none}"+
+    ".vref{font-weight:bold}sup{font-size:.7em;color:#666}"+
+    ".chip{border:1pt solid #999;border-radius:8pt;padding:0 .4em;font-size:.8em;color:#555}"+
+    "</style></head><body>"+body+"</body></html>";
+}
+var lastPrintAt=0;
+function printPDF(){
+  if(Date.now()-lastPrintAt<1500)return;
+  lastPrintAt=Date.now();
+  view="result";render();
+  setFetchStatus("Opening print \u2014 choose \u201cSave as PDF\u201d as the destination.");
+  setTimeout(function(){window.print();},60);
+}
+function cleanViewHTML(){
+  var out=renderDocument("cleanview");
+  return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"+
+    "<title>Verse Inserter \u2014 clean view</title>"+
+    "<style>:root{color-scheme:light dark}body{font:16px/1.65 Georgia,serif;max-width:760px;"+
+    "margin:0 auto;padding:1.2rem 1rem 3rem;background:#f7f8fc;color:#182033}"+
+    "@media(prefers-color-scheme:dark){body{background:#0d111b;color:#edf0fa}"+
+    ".verse-block{background:#171e33;border-color:#7886ff}.chip{color:#9ba7bd;border-color:#273047}}"+
+    ".bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;"+
+    "font:14px system-ui,sans-serif}.bar span{flex:1;color:#68738a}"+
+    ".bar button{min-height:44px;border:1px solid #dfe3ee;border-radius:8px;background:transparent;"+
+    "color:inherit;padding:.4rem .8rem;cursor:pointer;font:inherit}"+
+    ".sheet{background:#fff;border:1px solid #dfe3ee;border-radius:12px;padding:1.4rem 1.6rem}"+
+    "@media(prefers-color-scheme:dark){.sheet{background:#151b2a;border-color:#273047}}"+
+    ".heading{font-weight:bold;text-align:center}.point{margin:.35em 0}"+
+    ".verse-block{margin:.5em 0 .5em 1.2em;padding:.45em .8em;border-left:3px solid #3b4bf5;"+
+    "background:#f2f4ff;border-radius:0 8px 8px 0}"+
+    ".verse-block.plain{border:0;background:none;padding:0;margin-left:0}"+
+    ".verse-block.shaded{border:0;border-radius:8px}.verse-block.centered{text-align:center;border:0;background:none}"+
+    ".density-compact .verse-block{font-size:.92em;line-height:1.4}"+
+    ".density-compressed .verse-block{font-size:.85em;line-height:1.3}"+
+    "details.verse-block>summary{cursor:pointer;list-style-position:outside}"+
+    ".vref{font-weight:bold}sup{font-size:.7em;color:#68738a}"+
+    ".chip{display:inline-block;border:1px solid #dfe3ee;border-radius:999px;padding:.05rem .55rem;"+
+    "font-size:.78rem;margin-right:.3rem;color:#68738a;font-family:system-ui,sans-serif}"+
+    "hr{border:0}@media print{.bar{display:none}body{background:#fff}.sheet{border:0;padding:0}"+
+    "details.verse-block{break-inside:avoid}}"+
+    "</style></head><body>"+
+    "<div class=\"bar\"><span>Clean view \u2014 tap a verse reference to collapse or expand it.</span>"+
+    "<button id=\"expandAll\">Expand all</button><button id=\"collapseAll\">Collapse all</button></div>"+
+    "<div class=\"sheet\">"+out.html+"</div>"+
+    "<script>function setAll(open){document.querySelectorAll('details.verse-block')"+
+    ".forEach(function(d){d.open=open;});}"+
+    "document.getElementById('expandAll').onclick=function(){setAll(true);};"+
+    "document.getElementById('collapseAll').onclick=function(){setAll(false);};</"+"script>"+
+    "</body></html>";
+}
+function openCleanView(){
+  var url=URL.createObjectURL(new Blob([cleanViewHTML()],{type:"text/html"}));
+  var win=window.open(url,"_blank");
+  if(!win){setFetchStatus("Pop-up blocked \u2014 allow pop-ups to open the clean view.");}
+  setTimeout(function(){URL.revokeObjectURL(url);},60000);
+}
+
 /* ---------- wiring / init ---------- */
 function setSidebar(hidden){
   settings.sidebarHidden=hidden;saveSettings();
@@ -853,6 +1191,24 @@ $("copyBtn").onclick=function(){
 };
 $("dlTxt").onclick=function(){download("verse-inserter.txt",renderDocument("result").text,"text/plain");};
 $("dlHtml").onclick=function(){download("verse-inserter.html",exportHTML(),"text/html");};
+$("dlWord").onclick=function(){download("verse-inserter.doc",exportWord(),"application/msword");};
+$("dlPdf").onclick=printPDF;
+$("cleanViewBtn").onclick=openCleanView;
+$("outlineBtn").onclick=function(){renderOutline();$("outlineDialog").showModal();};
+$("outlineClose").onclick=function(){$("outlineDialog").close();};
+(function(){
+  var btn=$("saveAsBtn"),menu=$("saveMenu");
+  function close(){menu.hidden=true;btn.setAttribute("aria-expanded","false");}
+  btn.onclick=function(e){e.stopPropagation();
+    var open=menu.hidden;menu.hidden=!open;
+    btn.setAttribute("aria-expanded",String(open));
+    if(open){var first=menu.querySelector("button");if(first)first.focus();}};
+  menu.addEventListener("click",function(){close();});
+  document.addEventListener("click",function(e){
+    if(!menu.hidden&&!e.target.closest(".save-wrap"))close();});
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"&&!menu.hidden){close();btn.focus();}});
+})();
 $("sheet").addEventListener("click",function(e){
   var mark=e.target.closest("mark.ref");
   if(mark&&view==="preview"){
@@ -909,7 +1265,7 @@ var tourSteps=[
   target:function(){return $("customizeBtn");},
   before:function(){if(tourMobile())setSidebar(true);}},
  {title:"Clean result — copy or download",
-  body:"Switch to Clean result for the finished document with no highlighting. Copy it with formatting, or download it as .txt or .html. That's it — you're ready!",
+  body:"Switch to Clean result for the finished document with no highlighting. Open the clean view in a new tab, or use Save as to copy it or download .txt, .html, Word, or PDF. That's it — you're ready!",
   target:function(){return $("tabResult");},
   before:function(){if(tourMobile())setSidebar(true);}}
 ];
