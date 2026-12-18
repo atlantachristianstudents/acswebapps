@@ -182,5 +182,23 @@ window.APPS = [
     tags: ["Worship", "Music", "Presentation"],
     status: "beta",
     url: "apps/songs"
-  }
+  },
+  {
+    id: "verse-inserter",
+    name: "Verse Inserter",
+    description: "Paste or upload an outline and it finds the verse references, lets you review the uncertain ones, and inserts the verse text where you choose. It works offline.",
+    icon: "📥",
+    iconUrl: "apps/verse-inserter/icons/icon.svg",
+    tags: ["Study", "Tools", "Reading"],
+    status: "beta"
+  },
+  {
+    id: "live-verses",
+    name: "Live Verses",
+    description: "Live transcription that detects spoken verse references and rolls them onto a display screen, newest first. It works offline after first load.",
+    icon: "🎙",
+    iconUrl: "apps/live-verses/icons/icon.svg",
+    tags: ["Study", "Tools", "Reading"],
+    status: "beta"
+  },
 ];
