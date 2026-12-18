@@ -182,6 +182,17 @@ function segmentFor(r){
 function applySegment(r,list){
   var seg=segmentFor(r);
   if(!seg||seg.whole||!list.length)return list;
+  if(seg.ranges&&seg.ranges.length){
+    /* Union of tapped segments, in verse order, joined with a space. */
+    var joined=seg.ranges.map(function(rg){
+      var v=list[Math.min(rg.startVerse||0,list.length-1)];
+      var v2=list[Math.min(rg.endVerse==null?rg.startVerse||0:rg.endVerse,
+        list.length-1)];
+      if(v===v2)return v.text.slice(rg.start,rg.end);
+      return v.text.slice(rg.start)+" "+v2.text.slice(0,rg.end);
+    }).join(" ").replace(/\s*\/\s*/g," ").replace(/\s+/g," ").trim();
+    return [{verse:list[0].verse,text:joined}];
+  }
   var sv=Math.min(seg.startVerse||0,list.length-1);
   var ev=Math.min(seg.endVerse==null?list.length-1:seg.endVerse,list.length-1);
   if(ev<sv)ev=sv;
@@ -212,8 +223,11 @@ function reviewItems(){
     var central=doc.partSegments&&doc.partSegments[citationKey(r)];
     r.flags.forEach(function(f){
       if(f.type==="part"){
-        if(!((central&&central.confirmed)||(d.segment&&d.segment.confirmed)))
-          push({ref:r,type:"part",reason:f.reason});
+        /* Decided part items stay listed so the decision can be reset
+           or changed; they don't count as needing review. */
+        push({ref:r,type:"part",reason:f.reason,
+          decided:!!((central&&central.confirmed)||
+            (d.segment&&d.segment.confirmed))});
       }else if(f.type==="long"){
         if(!d.long&&settings.longBehavior==="ask")
           push({ref:r,type:"long",reason:f.reason});
@@ -591,7 +605,7 @@ function render(){
     "<p class=\"muted\">Paste or upload a document, or load a sample.</p>";
   var n=detected.refs.length;
   $("refCount").textContent=n?n+" references":"";
-  var items=reviewItems();
+  var items=reviewItems().filter(function(i){return !i.decided;});
   $("reviewCount").textContent=items.length?"("+items.length+")":"";
   var longUndecided=items.filter(function(i){return i.type==="long";}).length;
   $("banner").innerHTML=longUndecided&&view==="preview"?
@@ -616,7 +630,7 @@ function renderVerseList(){
   var list=detected.refs.filter(function(r){
     if(verseFilter==="off")return isOff(r);
     if(verseFilter==="long")return r.flags.some(function(f){return f.type==="long";});
-    if(verseFilter==="review")return reviewItems().some(function(i){return i.ref===r;});
+    if(verseFilter==="review")return reviewItems().some(function(i){return i.ref===r&&!i.decided;});
     return true;});
   var filtersHTML=filters.map(function(f){
     return "<button class=\"small\" data-vf=\""+f[0]+"\" aria-pressed=\""+(verseFilter===f[0])+"\">"+f[1]+"</button>";}).join("");
@@ -663,7 +677,48 @@ function toggleRef(r){
 
 /* ---------- review queue ---------- */
 function openReview(){bulkOpen=false;$("reviewDialog").showModal();renderReview();autoFetch();}
-var bulkMsg="";var bulkOpen=false;var pendingSelection=null;
+var bulkMsg="";var bulkOpen=false;
+/* Partial-verse Review interaction state: partManual = citation keys
+   currently in press-and-hold manual-highlight mode. Tapping a segment
+   or completing a manual highlight applies the decision immediately. */
+var partManual={};var partSelEmpty={};
+function partSegments(fullText){
+  /* Punctuation sections of the verse, tappable in Review. */
+  var segs=[],start=0;
+  strongBoundaries(fullText).forEach(function(b){
+    segs.push({start:start,end:b.endOffset});start=b.offset;});
+  segs.push({start:start,end:fullText.length});
+  return segs.filter(function(s){
+    return s.end>s.start&&fullText.slice(s.start,s.end).trim();});
+}
+function partVerseHtml(fullText,selected,exactStart,exactEnd){
+  /* selected = segment indices toggled on; exactStart/End set only for
+     a manual highlight span (marks the exact span, not whole segments). */
+  var html="",cursor=0;
+  partSegments(fullText).forEach(function(s,si){
+    if(s.start>cursor)html+=esc(fullText.slice(cursor,s.start));
+    var inner;
+    if(exactStart!=null){
+      var a=Math.max(s.start,exactStart),z=Math.min(s.end,exactEnd);
+      inner=z>a?esc(fullText.slice(s.start,a))+"<mark>"+
+        esc(fullText.slice(a,z))+"</mark>"+esc(fullText.slice(z,s.end)):
+        esc(fullText.slice(s.start,s.end));
+    }else{
+      inner=selected.indexOf(si)>=0?
+        "<mark>"+esc(fullText.slice(s.start,s.end))+"</mark>":
+        esc(fullText.slice(s.start,s.end));
+    }
+    var on=selected.indexOf(si)>=0;
+    html+="<span class=\"part-seg"+(on?" chosen":"")+
+      "\" role=\"button\" tabindex=\"0\" aria-pressed=\""+on+
+      "\" title=\"Tap to select or deselect this part\" data-seg-ix=\""+si+
+      "\" data-seg-start=\""+s.start+
+      "\" data-seg-end=\""+s.end+"\">"+inner+"</span>";
+    cursor=s.end;
+  });
+  if(cursor<fullText.length)html+=esc(fullText.slice(cursor));
+  return html;
+}
 function longRefs(){return detected.refs.filter(function(r){
   return !isOff(r)&&r.flags.some(function(f){return f.type==="long";});});}
 function renderReviewBulk(){
@@ -730,9 +785,13 @@ function renderReview(){
     var actions="",extra="";
     if(i.type==="part"){
       var seg=segmentFor(i.ref),data=verseTexts[i.ref.id];
+      var ckey=citationKey(i.ref);
+      var emptySel=!!partSelEmpty[ckey];
+      /* Clear only when the selection differs from the original
+         default (tap/manual change, or all deselected) — not for
+         untouched, Accept, or Whole verse. */
+      var showClear=emptySel;
       if(seg&&data&&data.verses&&data.verses.length){
-        /* Full passage text, selectable for manual portion choice.
-           Default portion = punctuation split (a first part, b other). */
         var verseOffsets=[],fullText="";
         data.verses.forEach(function(v,vi){
           verseOffsets.push(fullText.length+(vi?1:0));
@@ -740,19 +799,53 @@ function renderReview(){
         var dispStart=verseOffsets[seg.startVerse||0]+(seg.start||0);
         var dispEnd=verseOffsets[seg.endVerse==null?data.verses.length-1:seg.endVerse]+
           (seg.end==null?data.verses[data.verses.length-1].text.length:seg.end);
-        extra="<div class=\"part-verse part-select\" data-ix=\""+ix+"\">"+
-          esc(fullText.slice(0,dispStart))+"<mark>"+esc(fullText.slice(dispStart,dispEnd))+"</mark>"+
-          esc(fullText.slice(dispEnd))+"</div>"+
-          "<div class=\"reason\">Highlighted = default portion (balanced split across "+
-          (seg.sectionCount||"?")+" punctuation sections"+
-          (seg.startLabel?", at "+esc(seg.startLabel):"")+
-          "). Accept it, use the whole verse, or highlight the exact portion you want in the verse above.</div>";
+        var manual=!!partManual[ckey];
+        var segs=partSegments(fullText);
+        /* Selected segments: tapped set, else segments overlapping the
+           current portion (default starts with its segments selected). */
+        var selected=emptySel?[]:
+          (seg.source==="tap"&&seg.segments)?seg.segments.slice():
+          segs.map(function(s,si){return si;}).filter(function(si){
+            return segs[si].end>dispStart&&segs[si].start<dispEnd;});
+        if(i.decided&&(seg.source==="tap"||seg.source==="manual")){
+          var prop=proposeSegment(i.ref);
+          var propStart=prop?verseOffsets[prop.startVerse||0]+(prop.start||0):0;
+          var propEnd=prop?verseOffsets[prop.endVerse==null?
+            data.verses.length-1:prop.endVerse]+
+            (prop.end==null?data.verses[data.verses.length-1].text.length:prop.end):0;
+          var defSel=segs.map(function(s,si){return si;}).filter(function(si){
+            return segs[si].end>propStart&&segs[si].start<propEnd;});
+          showClear=seg.source==="manual"||
+            JSON.stringify(selected.slice().sort())!==JSON.stringify(defSel);
+        }
+        extra="<div class=\"part-verse part-select"+(manual?" manual":"")+
+          "\" data-ix=\""+ix+"\" data-key=\""+esc(ckey)+
+          "\" data-selected=\""+selected.join(",")+"\">"+
+          partVerseHtml(fullText,selected,
+            seg.source==="manual"&&!emptySel?dispStart:null,
+            seg.source==="manual"&&!emptySel?dispEnd:null)+"</div>"+
+          "<div class=\"reason part-hint\" data-ix=\""+ix+"\">"+
+          (manual?
+            "Manual selection: highlight the exact portion you want \u2014 completing the highlight applies it. Tap a part instead to go back.":
+            emptySel?
+            "No part selected \u2014 tap a part to select it, or Clear to restore the default. The default portion is used until you choose.":
+            i.decided?
+            "Selected parts are the portion. Tap parts to add or remove them, or press and hold to select manually."+
+            (showClear?" Clear goes back to the default.":""):
+            "Tap parts to select or deselect them \u00b7 press and hold to select manually. Highlighted = default portion (balanced split across "+
+            (seg.sectionCount||"?")+" punctuation sections"+
+            (seg.startLabel?", at "+esc(seg.startLabel):"")+").")+
+          "</div>";
       }else{
         extra="<div class=\"reason\">Verse text loading\u2026</div>";
       }
-      actions="<button class=\"small\" data-ra=\"confirmseg\" data-ix=\""+ix+"\">Accept</button>"+
+      actions="<button class=\"small\" data-ra=\"confirmseg\" data-ix=\""+ix+"\""+
+        (emptySel?" disabled":"")+">Accept</button>"+
         "<button class=\"small\" data-ra=\"whole\" data-ix=\""+ix+"\">Whole verse</button>"+
-        "<button class=\"small\" data-ra=\"manualsel\" data-ix=\""+ix+"\" disabled>Use highlighted portion</button>";
+        "<button class=\"small\" data-ra=\"manualmode\" data-ix=\""+ix+"\">"+
+        (partManual[citationKey(i.ref)]?"Tap a part instead":"Select manually")+"</button>"+
+        (showClear?"<button class=\"small\" data-ra=\"resetpart\" data-ix=\""+ix+
+          "\">Clear</button>":"");
     }
     if(i.type!=="part"&&i.ref&&!i.ref.unresolved){
       var vdata=verseTexts[i.ref.id];
@@ -777,13 +870,114 @@ function renderReview(){
       actions="<button class=\"small\" data-ra=\"pinmention\" data-ix=\""+ix+"\">Pin context here</button>";
     }
     return "<div class=\"card\"><span class=\"chip warn\">"+esc(i.type==="part"?"Verse part":i.type)+"</span> <strong>"+
-      esc(title)+"</strong>"+(i.count>1?" <span class=\"chip\">\u00d7"+i.count+" occurrences \u2014 one decision for all</span>":"")+
+      esc(title)+"</strong>"+(i.decided?" <span class=\"chip\">Decided</span>":"")+
+      (i.count>1?" <span class=\"chip\">\u00d7"+i.count+" occurrences \u2014 one decision for all</span>":"")+
       "<div class=\"reason\">"+esc(i.reason)+"</div>"+extra+
       "<div class=\"row\">"+actions+"</div></div>";
   }).join("")||"<p class=\"muted\">Nothing to review. </p>";
-  pendingSelection=null;
   Array.prototype.forEach.call($("reviewList").querySelectorAll(".part-select"),function(el){
+    var ix=el.dataset.ix,key=el.dataset.key;
+    function isManual(){return !!partManual[key];}
+    function applyRanges(ranges,source,segmentIxs){
+      /* Toggling segments / completing a highlight IS the decision.
+         Portion = union of selected segments in verse order. */
+      var item=items[+ix],data=verseTexts[item.ref.id];
+      if(!data||!data.verses||!data.verses.length)return;
+      var offs=[],ft="";
+      data.verses.forEach(function(v,vi){
+        offs.push(ft.length+(vi?1:0));ft+=(vi?" ":"")+v.text;});
+      function locate(pos){
+        for(var vi=data.verses.length-1;vi>=0;vi--)
+          if(pos>=offs[vi])return {verse:vi,offset:pos-offs[vi]};
+        return {verse:0,offset:0};
+      }
+      var located=ranges.map(function(rg){
+        var a=locate(rg.start),z=locate(rg.end);
+        return {start:a.offset,end:z.offset,
+          startVerse:a.verse,endVerse:z.verse};});
+      var chosen={start:located[0].start,
+        end:located[located.length-1].end,
+        startVerse:located[0].startVerse,
+        endVerse:located[located.length-1].endVerse,
+        ranges:located,whole:false,confirmed:true,source:source};
+      if(segmentIxs)chosen.segments=segmentIxs;
+      if(source==="manual")chosen.manual=true;
+      delete partSelEmpty[key];
+      doc.partSegments[key]=chosen;
+      (item.refs||[item.ref]).forEach(function(r){
+        doc.decisions[r.id]=doc.decisions[r.id]||{};
+        doc.decisions[r.id].segment=chosen;});
+      saveDoc();render();renderReview();
+    }
+    function setManual(on){
+      if(on)partManual[key]=true;else delete partManual[key];
+      el.classList.toggle("manual",on);
+      var mb=$("reviewList").querySelector(
+        "button[data-ra=manualmode][data-ix='"+ix+"']");
+      if(mb)mb.textContent=on?"Tap a part instead":"Select manually";
+      var hint=$("reviewList").querySelector(".part-hint[data-ix='"+ix+"']");
+      if(hint)hint.textContent=on?
+        "Manual selection: highlight the exact portion you want \u2014 completing the highlight applies it. Tap a part instead to go back.":
+        "Tap a part to choose it \u00b7 press and hold to select manually.";
+      if(on&&navigator.vibrate)navigator.vibrate(10);
+    }
+    function chooseSegment(span){
+      /* Tap toggles this segment in/out of the selected union. */
+      var selected=(el.dataset.selected||"").split(",")
+        .filter(function(x){return x!=="";}).map(Number);
+      var si=+span.dataset.segIx,at=selected.indexOf(si);
+      if(at>=0)selected.splice(at,1);else selected.push(si);
+      selected.sort(function(a,b){return a-b;});
+      if(!selected.length){
+        /* No portion selected: undecided, default used until chosen. */
+        partSelEmpty[key]=true;
+        delete doc.partSegments[key];
+        (items[+ix].refs||[items[+ix].ref]).forEach(function(r){
+          if(doc.decisions[r.id])delete doc.decisions[r.id].segment;});
+        saveDoc();render();renderReview();
+        return;
+      }
+      var data=verseTexts[items[+ix].ref.id];
+      var fullText=data.verses.map(function(v){return v.text;}).join(" ");
+      var segs=partSegments(fullText);
+      applyRanges(selected.map(function(i){
+        return {start:segs[i].start,end:segs[i].end};}),"tap",selected);
+    }
+    /* Press and hold (~500ms, touch or mouse) enters manual highlight
+       mode; the tap that would follow the hold is suppressed. */
+    var holdTimer=null,holdX=0,holdY=0,suppressTap=false;
+    function cancelHold(){if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}}
+    el.addEventListener("pointerdown",function(e){
+      if(isManual()||e.button>0)return;
+      holdX=e.clientX;holdY=e.clientY;suppressTap=false;
+      cancelHold();
+      holdTimer=setTimeout(function(){
+        holdTimer=null;suppressTap=true;setManual(true);
+        var sel=window.getSelection();if(sel)sel.removeAllRanges();
+      },500);
+    });
+    el.addEventListener("pointermove",function(e){
+      if(holdTimer&&(Math.abs(e.clientX-holdX)>10||
+        Math.abs(e.clientY-holdY)>10))cancelHold();
+    });
+    ["pointerup","pointercancel","pointerleave"].forEach(function(t){
+      el.addEventListener(t,cancelHold);});
+    el.addEventListener("contextmenu",function(e){
+      if(!isManual())e.preventDefault();});
+    el.addEventListener("click",function(e){
+      if(isManual())return;
+      if(suppressTap){suppressTap=false;return;}
+      var span=e.target.closest?e.target.closest(".part-seg"):null;
+      if(span&&el.contains(span))chooseSegment(span);
+    });
+    el.addEventListener("keydown",function(e){
+      if(isManual())return;
+      if(e.key!=="Enter"&&e.key!==" ")return;
+      var span=e.target.closest?e.target.closest(".part-seg"):null;
+      if(span&&el.contains(span)){e.preventDefault();chooseSegment(span);}
+    });
     function checkSel(){
+      if(!isManual())return;
       var sel=window.getSelection();
       if(!sel||sel.isCollapsed||!sel.rangeCount)return;
       var range=sel.getRangeAt(0);
@@ -793,50 +987,51 @@ function renderReview(){
       var start=pre.toString().length;
       var text=range.toString();
       if(!text.trim())return;
-      pendingSelection={ix:+el.dataset.ix,start:start,end:start+text.length};
-      var btn=$("reviewList").querySelector(
-        "button[data-ra=manualsel][data-ix='"+el.dataset.ix+"']");
-      if(btn)btn.disabled=false;
+      /* Completing the highlight is the decision — no extra button.
+         Manual mode stays on so adjusting the highlight re-applies. */
+      applyRanges([{start:start,end:start+text.length}],"manual",null);
     }
     el.addEventListener("mouseup",checkSel);
     el.addEventListener("touchend",function(){setTimeout(checkSel,50);});
     el.addEventListener("keyup",checkSel);
+    el._setManual=setManual;
   });
   Array.prototype.forEach.call($("reviewList").querySelectorAll("button"),function(b){
     b.onclick=function(){
       var i=items[+b.dataset.ix],act=b.dataset.ra;
+      if(act==="manualmode"){
+        var el=$("reviewList").querySelector(
+          ".part-select[data-ix='"+b.dataset.ix+"']");
+        if(el&&el._setManual)
+          el._setManual(!partManual[citationKey(i.ref)]);
+        return;
+      }
       if(i.ref){
         var groupRefs=i.refs||[i.ref];
         groupRefs.forEach(function(r){
           doc.decisions[r.id]=doc.decisions[r.id]||{};});
         if(act==="confirm")groupRefs.forEach(function(r){
           doc.decisions[r.id].confirmed=true;});
-        if(act==="confirmseg"||act==="whole"||act==="manualsel"){
-          var seg=segmentFor(i.ref)||{start:0,end:1e9};
-          var chosen=null;
-          if(act==="whole")chosen={start:0,end:1e9,whole:true,confirmed:true};
-          else if(act==="confirmseg")
-            chosen={start:seg.start,end:seg.end,startVerse:seg.startVerse||0,
+        if(act==="confirmseg"||act==="whole"){
+          /* Accept = the original default balanced proposal, even if a
+             tapped/manual decision is currently applied. */
+          var seg=proposeSegment(i.ref)||{start:0,end:1e9};
+          var chosen=act==="whole"?
+            {start:0,end:1e9,whole:true,confirmed:true}:
+            {start:seg.start,end:seg.end,startVerse:seg.startVerse||0,
               endVerse:seg.endVerse,whole:!!seg.whole,confirmed:true};
-          else if(pendingSelection&&pendingSelection.ix===+b.dataset.ix){
-            var data=verseTexts[i.ref.id];
-            if(data&&data.verses&&data.verses.length){
-              var offs=[],ft="";
-              data.verses.forEach(function(v,vi){offs.push(ft.length+(vi?1:0));ft+=(vi?" ":"")+v.text;});
-              function locate(pos){
-                for(var vi=data.verses.length-1;vi>=0;vi--)
-                  if(pos>=offs[vi])return {verse:vi,offset:pos-offs[vi]};
-                return {verse:0,offset:0};
-              }
-              var a=locate(pendingSelection.start),z=locate(pendingSelection.end);
-              chosen={start:a.offset,end:z.offset,startVerse:a.verse,
-                endVerse:z.verse,whole:false,confirmed:true,manual:true};
-            }
-          }
-          if(chosen){
-            doc.partSegments[citationKey(i.ref)]=chosen;
-            groupRefs.forEach(function(r){doc.decisions[r.id].segment=chosen;});
-          }
+          delete partSelEmpty[citationKey(i.ref)];
+          doc.partSegments[citationKey(i.ref)]=chosen;
+          groupRefs.forEach(function(r){doc.decisions[r.id].segment=chosen;});
+        }
+        if(act==="resetpart"){
+          /* Clear: back to what was first there — default proposal,
+             undecided. Removes the stored decision (persisted). */
+          delete doc.partSegments[citationKey(i.ref)];
+          delete partManual[citationKey(i.ref)];
+          delete partSelEmpty[citationKey(i.ref)];
+          groupRefs.forEach(function(r){
+            delete doc.decisions[r.id].segment;});
         }
         if(act==="off")groupRefs.forEach(function(r){doc.decisions[r.id].off=true;});
         if(act==="all"||act==="none"||act==="truncate")
