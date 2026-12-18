@@ -460,6 +460,11 @@ function normalizeSpoken(text){
       var bi=bookIndexOf(b.replace(/^(first|second|third)\s+/i,function(x){return {first:"1 ",second:"2 ",third:"3 "}[x.trim().toLowerCase()];}));
       var s=splitRunTogether(bi,digits);
       return s?b+" "+s.chapter+":"+s.verse:m;});
+  /* ASR decimal refs: "Genesis 3.15" (Whisper/Chrome write chapter.verse) */
+  t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+(\\d{1,3})\\.(\\d{1,3})\\b","gi"),
+    function(m,b,c,v){var cn=+c,vn=+v;
+      if(!plausibleRef(bookIdxSpoken(b),cn,vn))return m;
+      return b+" "+cn+":"+vn;});
   /* Book chapter C verse V (through/to V2) */
   t=t.replace(new RegExp("\\b("+SP_BOOK_SRC+")\\s+chapter\\s+("+N+")\\s+verses?\\s+("+N+")(?:\\s+(?:through|to|and)\\s+("+N+"))?","gi"),
     function(m,b,c,v,v2){var cn=spokenNumVal(c),vn=spokenNumVal(v),v2n=v2?spokenNumVal(v2):null;
