@@ -1,12 +1,27 @@
 name: PR Preview Deployments
 
+# Privileged half of the PR preview pipeline.
+#
+# Automatic deploys arrive via `workflow_run` after the
+# unprivileged "PR Preview Build" workflow (preview-build.yml,
+# triggered by pull_request, read-only token, no secrets)
+# assembles the site and uploads it as an artifact. This
+# workflow validates the artifact metadata against the GitHub
+# API and deploys static files only; it never executes PR code.
+#
+# pull_request_target is deliberately not used: since
+# 2026-12-02 GitHub blocks that trigger by default on public
+# repositories, so fork PR runs ended in startup_failure.
+#
+# Manual /deploy-preview, /update-preview and /remove-preview
+# comments keep working as before.
+
 on:
-  pull_request_target:
+  workflow_run:
+    workflows:
+      - PR Preview Build
     types:
-      - opened
-      - synchronize
-      - reopened
-      - closed
+      - completed
 
   issue_comment:
     types:
@@ -18,7 +33,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: pr-preview-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  group: pr-preview-${{ github.event.issue.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -31,6 +46,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+      actions: read
 
     outputs:
       run: ${{ steps.prepare.outputs.run }}
@@ -38,11 +54,26 @@ jobs:
       pr_number: ${{ steps.prepare.outputs.pr_number }}
       pr_sha: ${{ steps.prepare.outputs.pr_sha }}
       pr_repository: ${{ steps.prepare.outputs.pr_repository }}
+      source: ${{ steps.prepare.outputs.source }}
 
     steps:
+      - name: Download preview artifact metadata
+        if: >-
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-preview-artifact
+          path: preview-artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
       - name: Check event and permissions
         id: prepare
         uses: actions/github-script@v8
+        env:
+          WORKFLOW_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WORKFLOW_RUN_EVENT: ${{ github.event.workflow_run.event }}
         with:
           script: |
             try {
@@ -50,18 +81,87 @@ jobs:
               let pr;
               let action;
 
-              if (event === "pull_request_target") {
-                pr = context.payload.pull_request;
-
-                if (!pr) {
+              if (event === "workflow_run") {
+                if (process.env.WORKFLOW_RUN_CONCLUSION !== "success") {
+                  core.info("Preview build did not succeed; nothing to deploy.");
                   core.setOutput("run", "false");
                   return;
                 }
 
-                action =
-                  context.payload.action === "closed"
-                    ? "remove"
-                    : "deploy";
+                if (process.env.WORKFLOW_RUN_EVENT !== "pull_request") {
+                  core.warning("Unexpected triggering event for preview build.");
+                  core.setOutput("run", "false");
+                  return;
+                }
+
+                // The metadata comes from an artifact assembled in
+                // the unprivileged build, so treat every field as
+                // untrusted and verify it against the API below.
+                const fs = require("fs");
+                const metadata = JSON.parse(
+                  fs.readFileSync("preview-artifact/metadata.json", "utf8")
+                );
+
+                const prNumber = metadata.pr_number;
+                const headSha = metadata.head_sha;
+                const headRepository = metadata.head_repository;
+
+                if (!Number.isInteger(prNumber) || prNumber <= 0) {
+                  core.warning("Invalid PR number in preview metadata.");
+                  core.setOutput("run", "false");
+                  return;
+                }
+
+                if (!/^[0-9a-f]{40}$/.test(headSha || "")) {
+                  core.warning("Invalid head SHA in preview metadata.");
+                  core.setOutput("run", "false");
+                  return;
+                }
+
+                if (!["deploy", "remove"].includes(metadata.action)) {
+                  core.warning("Invalid action in preview metadata.");
+                  core.setOutput("run", "false");
+                  return;
+                }
+
+                const result = await github.rest.pulls.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: prNumber
+                });
+
+                pr = result.data;
+                action = metadata.action;
+
+                if (action === "deploy") {
+                  if (pr.state !== "open") {
+                    core.warning("PR is no longer open; skipping deploy.");
+                    core.setOutput("run", "false");
+                    return;
+                  }
+
+                  // A newer commit (or a spoofed artifact) must not
+                  // deploy under this PR: the artifact has to match
+                  // the PR's current head exactly.
+                  if (pr.head.sha !== headSha) {
+                    core.warning(
+                      "Artifact head SHA does not match current PR head; " +
+                      "a newer build will deploy instead."
+                    );
+                    core.setOutput("run", "false");
+                    return;
+                  }
+
+                  if ((pr.head.repo?.full_name || "") !== (headRepository || "")) {
+                    core.warning("Artifact head repository does not match PR head.");
+                    core.setOutput("run", "false");
+                    return;
+                  }
+                } else if (pr.state !== "closed") {
+                  core.warning("PR is not closed; skipping preview removal.");
+                  core.setOutput("run", "false");
+                  return;
+                }
 
               } else if (event === "issue_comment") {
                 const issue = context.payload.issue;
@@ -173,6 +273,7 @@ jobs:
               }
 
               core.setOutput("run", "true");
+              core.setOutput("source", event);
               core.setOutput("action", action);
               core.setOutput("pr_number", String(pr.number));
               core.setOutput("pr_sha", pr.head.sha);
@@ -219,14 +320,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # Serialize deploys per PR now that the number is known.
+    concurrency:
+      group: pr-preview-deploy-${{ needs.prepare.outputs.pr_number }}
+      cancel-in-progress: false
+
     permissions:
       contents: read
       pull-requests: write
       issues: write
+      actions: read
 
     steps:
       - name: Check out PR source
-        if: needs.prepare.outputs.action == 'deploy'
+        if: >-
+          needs.prepare.outputs.action == 'deploy' &&
+          needs.prepare.outputs.source == 'issue_comment'
         uses: actions/checkout@v7
         with:
           repository: ${{ needs.prepare.outputs.pr_repository }}
@@ -237,7 +346,9 @@ jobs:
           allow-unsafe-pr-checkout: true
 
       - name: Validate PR files and assemble preview
-        if: needs.prepare.outputs.action == 'deploy'
+        if: >-
+          needs.prepare.outputs.action == 'deploy' &&
+          needs.prepare.outputs.source == 'issue_comment'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -320,7 +431,80 @@ jobs:
 
           touch "$site/.nojekyll"
 
+          # Previews must never serve a cached old build.
+          printf '/*\n  Cache-Control: no-store, must-revalidate\n' \
+            > "$site/_headers"
+
           echo "Preview site assembled successfully."
+
+      - name: Download preview site artifact
+        if: >-
+          needs.prepare.outputs.action == 'deploy' &&
+          needs.prepare.outputs.source == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: pr-preview-artifact
+          path: preview-artifact
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Extract preview site artifact
+        if: >-
+          needs.prepare.outputs.action == 'deploy' &&
+          needs.prepare.outputs.source == 'workflow_run'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site"
+
+          # The tarball was assembled from PR files, so validate
+          # every member before extracting: no absolute paths, no
+          # traversal, no links or special files. Nothing from the
+          # artifact is ever executed; it is deployed as static
+          # files only.
+          python3 - <<'PY'
+          import os
+          import sys
+          import tarfile
+
+          archive = "preview-artifact/site.tar.gz"
+          site = os.path.join(os.environ["RUNNER_TEMP"], "site")
+
+          with tarfile.open(archive, "r:gz") as tar:
+              members = tar.getmembers()
+
+              for member in members:
+                  name = member.name
+
+                  if name.startswith("/") or ".." in name.split("/"):
+                      print(f"Rejected unsafe path: {name}")
+                      sys.exit(1)
+
+                  if not (member.isfile() or member.isdir()):
+                      print(f"Rejected non-regular file: {name}")
+                      sys.exit(1)
+
+              tar.extractall(site, members=members, filter="data")
+
+          print(f"Extracted {len(members)} entries.")
+          PY
+
+          if find "$site" -type l -print -quit | grep -q .; then
+            echo "::error::Symlinks are not allowed in the preview site."
+            find "$site" -type l
+            exit 1
+          fi
+
+          rm -f "$site/CNAME"
+
+          # Do not trust the artifact's cache headers; always
+          # write our own so previews never serve a stale build.
+          printf '/*\n  Cache-Control: no-store, must-revalidate\n' \
+            > "$site/_headers"
+
+          echo "Preview site extracted successfully."
 
       - name: Check Cloudflare configuration
         if: needs.prepare.outputs.action == 'deploy'
@@ -706,7 +890,7 @@ jobs:
 
             A fresh deployment was requested for this commit. Older deployments for this PR are cleaned up automatically.
 
-            Use \`/deploy-preview\` or \`/update-preview\` to create another fresh deployment.
+            New commits to this PR deploy automatically. Use \`/deploy-preview\` or \`/update-preview\` to force a fresh deployment.
 
             Use \`/remove-preview\` to clean up older deployments.`;
 
