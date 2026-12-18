@@ -1538,7 +1538,7 @@ var quickSteps=[
   target:function(){return $("customizeBtn");},
   before:tourHideSidebar},
  {title:"Clean result and clean view",
-  body:"Clean result is the finished document with no highlighting. Open clean view puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — explore the extended tour for everything else, or jump in!",
+  body:"Clean result is the finished document with no highlighting. Open clean view puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — take the Extended tour for everything else, or Close and jump in!",
   target:function(){return $("cleanViewBtn");},
   before:tourHideSidebar,
   explore:true}
@@ -1583,7 +1583,7 @@ var extendedSteps=[
   target:function(){return $("saveAsBtn");},
   before:tourHideSidebar},
  {title:"Offline, remembered, help",
-  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Preview tab is for deciding; Clean result and the standalone clean view (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, and Tour lets you replay the quick start or this extended tour anytime.",
+  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Preview tab is for deciding; Clean result and the standalone clean view (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, the Extended tour button by Settings replays this tour anytime, and Tour lets you replay the quick start or this extended tour.",
   target:function(){return $("cleanViewBtn");},
   before:tourHideSidebar}
 ];
@@ -1600,7 +1600,7 @@ function endTour(){
   if(!tourEl)return;
   tourDone();
   tourEl.remove();tourEl=null;
-  if(tourMobile()&&doc.text.trim())setSidebar(true);
+  if(tourMobile())setSidebar(true); /* keep header (incl. Extended tour) reachable */
   document.removeEventListener("keydown",tourKeys,true);
   window.removeEventListener("resize",positionTour);
   if(tourPrevFocus&&tourPrevFocus.focus)tourPrevFocus.focus();
@@ -1652,15 +1652,16 @@ function showTourStep(i){
     "<h2>"+esc(step.title)+"</h2><p>"+esc(step.body)+"</p>"+
     (step.action?"<div class=\"row\"><button type=\"button\" class=\"tour-action\">"+esc(step.action.label)+"</button></div>":"")+
     "<div class=\"tour-nav\">"+
-    "<button type=\"button\" class=\"tour-skip\">Skip tour</button>"+
+    (step.explore?"":"<button type=\"button\" class=\"tour-skip\">Skip tour</button>")+
     "<span class=\"tour-dots\">"+dots+"</span>"+
-    (i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
-    (step.explore?"<button type=\"button\" class=\"tour-explore\">Explore more features</button>":"")+
-    "<button type=\"button\" class=\"primary tour-next\">"+(last?"Done":"Next")+"</button>"+
+    (!step.explore&&i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
+    (step.explore?"<button type=\"button\" class=\"tour-explore\">Extended tour</button>":"")+
+    "<button type=\"button\" class=\"primary tour-next\">"+(step.explore?"Close":last?"Done":"Next")+"</button>"+
     "</div>";
   pop.setAttribute("aria-label",(tourKind==="extended"?"Extended tour":"Quick start tour")+
     ", step "+(i+1)+" of "+tourSteps.length+": "+step.title);
-  pop.querySelector(".tour-skip").onclick=endTour;
+  var skip=pop.querySelector(".tour-skip");
+  if(skip)skip.onclick=endTour;
   pop.querySelector(".tour-next").onclick=function(){showTourStep(tourStep+1);};
   var back=pop.querySelector(".tour-back");
   if(back)back.onclick=function(){showTourStep(tourStep-1);};
@@ -1738,6 +1739,7 @@ function openTourChooser(){
   pop.querySelector(".tour-choose-quick").focus();
 }
 $("tourBtn").onclick=openTourChooser;
+$("extendedTourBtn").onclick=function(){startTour("extended");};
 ["helpQuickTour","helpExtendedTour"].forEach(function(id){
   var b=$(id);if(!b)return;
   b.onclick=function(){

@@ -73,7 +73,7 @@ dialog::backdrop{background:#0008}
 header{padding:.25rem .6rem;gap:.3rem}
 header h1{font-size:.98rem;order:1;white-space:nowrap}
 #settingsBtn{order:2;margin-left:auto}
-#tourBtn{order:3}
+#extendedTourBtn{order:3;font-size:.8rem;padding-inline:.35rem}
 header .spacer{order:4;flex-basis:100%;height:0}
 header label{order:5;flex:1 1 42%;font-size:.85rem;min-width:0}
 header label.header-placement{order:6;flex:1.25 1 52%}
