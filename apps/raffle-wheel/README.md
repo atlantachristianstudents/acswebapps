@@ -11,7 +11,9 @@ spin, export winners. Nothing is sent anywhere; data stays on the device
 - Animated spin, optional remove-winner-after-spin, winners list
 - Export winners as JSON or CSV (e.g. to record back in atlcs)
 - Presentation mode: fullscreen, Space spins, Esc exits
-- Sample data built in; light/dark; mobile and desktop
+- Sample data built in; mobile and desktop
+- Three design themes (header switcher, remembered on device):
+  Clean minimal (default), Festive game-show, Dark presentation
 
 ## Import format
 

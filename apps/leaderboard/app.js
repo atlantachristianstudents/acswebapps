@@ -5,7 +5,11 @@ const SAMPLE={title:"Sample reading leaderboard",standings:[
  {name:"Grace",score:38,detail:"38 chapters"},{name:"Daniel",score:31,detail:"31 chapters"},
  {name:"Chloe",score:27,detail:"27 chapters"},{name:"Ben",score:19,detail:"19 chapters"},
  {name:"Hannah",score:12,detail:"12 chapters"},{name:"Felix",score:5,detail:"5 chapters"}]};
-let standings=[],title="Leaderboard";
+let standings=[],title="Leaderboard",theme="clean";
+const THEMES=["clean","festive","dark"];
+function applyTheme(t){theme=THEMES.includes(t)?t:"clean";document.documentElement.dataset.theme=theme;
+  const sel=$("theme");if(sel)sel.value=theme;
+  try{localStorage.setItem("leaderboard-theme",theme)}catch(_){}}
 const $=id=>document.getElementById(id);
 function parseCSV(text){
   const rows=[];let row=[],cell="",q=false;
@@ -69,6 +73,7 @@ function render(){
 }
 function setData(d){title=d.title||"Leaderboard";standings=d.standings;render()}
 function wire(){
+  $("theme").onchange=e=>applyTheme(e.target.value);
   $("sample").onclick=()=>setData(structuredClone(SAMPLE));
   $("importPaste").onclick=()=>{try{setData(parseImport($("paste").value));$("status").textContent="Imported."}catch(e){$("status").textContent="Import failed: "+e.message}};
   $("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;
@@ -81,7 +86,7 @@ function wire(){
 }
 if(typeof document!=="undefined"){
   try{const d=JSON.parse(localStorage.getItem("leaderboard-v1"));if(d){title=d.title||title;standings=d.standings||[]}}catch(_){}
-  wire();render();
+  theme=document.documentElement.dataset.theme||"clean";wire();applyTheme(theme);render();
   ACSDeepLink.load(m=>{$("status").textContent=m}).then(d=>{if(d&&Array.isArray(d.standings)){setData({title:d.title,standings:normalize(d.standings)});$("status").textContent="Loaded from link."}});
 }
-if(typeof module!=="undefined")module.exports={parseImport,parseCSV,normalize,ranked};
+if(typeof module!=="undefined")module.exports={parseImport,parseCSV,normalize,ranked,THEMES};

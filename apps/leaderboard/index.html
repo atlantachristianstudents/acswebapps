@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="clean">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -16,6 +16,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   });
 }
 </script>
+<script>try{var t=localStorage.getItem("leaderboard-theme");if(t==="festive"||t==="clean"||t==="dark")document.documentElement.dataset.theme=t}catch(_){}</script>
 <link rel="stylesheet" href="style.css">
 <style id="acswebapps-no-pinch-style">html{touch-action:pan-x pan-y}</style>
 <script id="acswebapps-no-pinch">
@@ -76,6 +77,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 </head>
 <body>
 <header><h1 id="title">Leaderboard</h1><span class="muted" id="count"></span><span class="spacer"></span>
+<label class="themePick">Design <select id="theme" aria-label="Design theme"><option value="clean">Clean minimal</option><option value="festive">Festive</option><option value="dark">Dark presentation</option></select></label>
 <button id="present">Present</button></header>
 <main>
 <section class="podium" id="podium" aria-label="Top three"></section>
@@ -96,7 +98,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Leaderboard is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Import standings and present a ranked leaderboard with ties handled. It works offline; imported data stays on this device. <div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 <script src="deeplink.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="leaderboard-v1">
+<script id="acswebapps-updater" data-version="leaderboard-v2">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

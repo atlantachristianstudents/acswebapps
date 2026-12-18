@@ -1,6 +1,6 @@
 // Offline cache for this app. Bump VERSION whenever app files change,
 // and update the acswebapps-updater data-version in index.html to match.
-var VERSION = "leaderboard-v1";
+var VERSION = "leaderboard-v2";
 var FILES = ["./", "index.html", "style.css", "deeplink.js", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 
 self.addEventListener("install", function (e) {

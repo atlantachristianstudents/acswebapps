@@ -10,7 +10,9 @@ device (localStorage) and the app works offline after first load.
 - Competition ranking: ties share a rank (1, 2, 2, 4)
 - Podium for the top three, top 5/10/25/50/all, name search
 - Presentation mode: fullscreen, larger type, Esc exits
-- Sample data built in; light/dark; mobile and desktop
+- Sample data built in; mobile and desktop
+- Three design themes (header switcher, remembered on device):
+  Clean minimal (default), Festive game-show, Dark presentation
 
 ## Import format
 

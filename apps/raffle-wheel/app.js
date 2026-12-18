@@ -1,7 +1,15 @@
 "use strict";
 /* Raffle Wheel — offline only. Data arrives by file/paste; nothing is sent anywhere. */
 const SAMPLE={title:"Sample raffle",entries:[{name:"Abigail",weight:3},{name:"Ben",weight:1},{name:"Chloe",weight:2},{name:"Daniel",weight:1},{name:"Esther",weight:4},{name:"Felix",weight:1},{name:"Grace",weight:2},{name:"Hannah",weight:1}]};
-const COLORS=["#082b46","#c99a2e","#2e7d6b","#b85450","#5b6abf","#8a5ba6","#3f8fbf","#bf7a3f","#6b9e4f","#a64f7d"];
+const THEMES={
+ clean:{colors:["#082b46","#b98a2f","#2e7d6b","#7a8b99","#33566e","#c4a35a","#4f7a6a","#94a7b5"],label:"#ffffff",center:"#fffdf8",ring:"#b98a2f",stroke:"rgba(255,253,248,.85)"},
+ festive:{colors:["#d81b60","#ff9800","#00acc1","#7c4dff","#43a047","#fdd835","#fb8c00","#8e24aa","#1e88e5","#e53935"],label:"#ffffff",center:"#ffffff",ring:"#d81b60",stroke:"rgba(255,255,255,.9)"},
+ dark:{colors:["#ffd54f","#4fc3f7","#ba68c8","#81c784","#ff8a65","#90a4ae","#f06292","#aed581"],label:"#0b1120",center:"#101623",ring:"#ffd54f",stroke:"rgba(5,7,13,.9)"}};
+let theme="clean";
+function palette(){return THEMES[theme]||THEMES.clean}
+function applyTheme(t){theme=THEMES[t]?t:"clean";document.documentElement.dataset.theme=theme;
+  const sel=$("theme");if(sel)sel.value=theme;
+  try{localStorage.setItem("raffle-wheel-theme",theme)}catch(_){} draw()}
 let entries=[],winners=[],rotation=0,spinning=false,title="Raffle";
 const $=id=>document.getElementById(id);
 function parseCSV(text){
@@ -53,19 +61,19 @@ function draw(){
   entries.forEach((e,i)=>{
     const sweep=(e.weight/total)*Math.PI*2;
     ctx.beginPath();ctx.moveTo(c,c);ctx.arc(c,c,R,a,a+sweep);ctx.closePath();
-    ctx.fillStyle=COLORS[i%COLORS.length];ctx.fill();
-    ctx.strokeStyle="rgba(255,255,255,.7)";ctx.lineWidth=2;ctx.stroke();
+    const pal=palette();ctx.fillStyle=pal.colors[i%pal.colors.length];ctx.fill();
+    ctx.strokeStyle=pal.stroke;ctx.lineWidth=2;ctx.stroke();
     if(sweep>0.12){
       ctx.save();ctx.translate(c,c);ctx.rotate(a+sweep/2);
-      ctx.fillStyle="#fff";ctx.font=`600 ${Math.max(15,Math.min(26,R/11))}px system-ui`;
+      ctx.fillStyle=pal.label;ctx.font=`600 ${Math.max(15,Math.min(26,R/11))}px system-ui`;
       ctx.textAlign="right";ctx.textBaseline="middle";
       const label=e.name.length>18?e.name.slice(0,17)+"…":e.name;
       ctx.fillText(label,R-14,0);ctx.restore();
     }
     a+=sweep;
   });
-  ctx.beginPath();ctx.arc(c,c,R*0.16,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();
-  ctx.strokeStyle="#c99a2e";ctx.lineWidth=4;ctx.stroke();
+  ctx.beginPath();ctx.arc(c,c,R*0.16,0,Math.PI*2);ctx.fillStyle=palette().center;ctx.fill();
+  ctx.strokeStyle=palette().ring;ctx.lineWidth=4;ctx.stroke();
 }
 function render(){
   $("title").textContent=title;
@@ -105,6 +113,7 @@ function download(name,text,type){
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 function wire(){
+  $("theme").onchange=e=>applyTheme(e.target.value);
   $("spin").onclick=spin;
   $("sample").onclick=()=>setData(structuredClone(SAMPLE));
   $("importPaste").onclick=()=>{try{setData(parseImport($("paste").value));$("status").textContent="Imported."}catch(e){$("status").textContent="Import failed: "+e.message}};
@@ -129,5 +138,5 @@ function wire(){
   });
   window.addEventListener("resize",draw);
 }
-if(typeof document!=="undefined"){load();wire();render();ACSDeepLink.load(m=>{$("status").textContent=m}).then(d=>{if(d&&Array.isArray(d.entries)){setData({title:d.title,entries:normalize(d.entries)});$("status").textContent="Loaded from link."}})}
-if(typeof module!=="undefined")module.exports={parseImport,parseCSV,normalize,pickWinner,segmentCentre,setEntriesForTest:list=>{entries=list}};
+if(typeof document!=="undefined"){theme=document.documentElement.dataset.theme||"clean";load();wire();applyTheme(theme);render();ACSDeepLink.load(m=>{$("status").textContent=m}).then(d=>{if(d&&Array.isArray(d.entries)){setData({title:d.title,entries:normalize(d.entries)});$("status").textContent="Loaded from link."}})}
+if(typeof module!=="undefined")module.exports={parseImport,parseCSV,normalize,pickWinner,segmentCentre,THEMES,setEntriesForTest:list=>{entries=list}};
