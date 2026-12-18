@@ -167,3 +167,5 @@ hr{border:0}
 .part-manual .word:hover,.part-manual .word:focus-visible{background:var(--accent-soft)}
 .part-manual .word.in-seg{background:var(--hl)}
 @media(max-width:760px){.part-manual .word{min-height:44px}}
+
+.review-verse{margin:.5rem 0}.review-verse>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.9rem}

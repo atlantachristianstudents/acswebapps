@@ -358,7 +358,7 @@ function fetchVerses(isRetry){
       },4000);
     }
   };
-  var done=function(msg){fetchFailedSig=null;setFetchStatus(msg);render();finishFetch();};
+  var done=function(msg){fetchFailedSig=null;setFetchStatus(msg);render();if($("reviewDialog").open)renderReview();finishFetch();};
   if(settings.source==="api"){
     var payload={references:refs.map(function(r){return{id:r.id,
       reference:VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full"),
@@ -631,7 +631,7 @@ function toggleRef(r){
 }
 
 /* ---------- review queue ---------- */
-function openReview(){$("reviewDialog").showModal();renderReview();}
+function openReview(){$("reviewDialog").showModal();renderReview();autoFetch();}
 var bulkMsg="";var partMode={}; /* refId -> manual|another */
 function longRefs(){return detected.refs.filter(function(r){
   return !isOff(r)&&r.flags.some(function(f){return f.type==="long";});});}
@@ -737,15 +737,27 @@ function renderReview(){
         "<button class=\"small\" data-ra=\"another\" data-ix=\""+ix+"\" aria-pressed=\""+
         (partMode[i.ref.id]==="another")+"\">Another option</button>"+
         "<button class=\"small\" data-ra=\"whole\" data-ix=\""+ix+"\">Use whole verse</button>";
-    }else if(i.type==="long"){
+    }
+    if(i.type!=="part"&&i.ref&&!i.ref.unresolved){
+      var vdata=verseTexts[i.ref.id];
+      var vbody;
+      if(!vdata)vbody="<span class=\"muted\">Loading verse text\u2026</span>";
+      else if(vdata.error)vbody="<span class=\"muted\">"+esc(vdata.error)+"</span>";
+      else vbody=applySegment(i.ref,vdata.verses.slice()).map(function(v){
+        return (v.verse!=null?"<sup>"+v.verse+"</sup> ":"")+esc(cleanVerseText(v.text));
+      }).join(" ");
+      extra+="<details class=\"review-verse\"><summary>Verse text</summary>"+
+        "<div class=\"part-verse\">"+vbody+"</div></details>";
+    }
+    if(i.type==="long"){
       actions="<button class=\"small\" data-ra=\"all\" data-ix=\""+ix+"\">Show all</button>"+
         "<button class=\"small\" data-ra=\"none\" data-ix=\""+ix+"\">Show none</button>"+
         "<button class=\"small\" data-ra=\"truncate\" data-ix=\""+ix+"\">Truncate</button>";
-    }else if(i.ref){
+    }else if(i.type!=="part"&&i.ref){
       actions="<button class=\"small\" data-ra=\"confirm\" data-ix=\""+ix+"\">Confirm</button>"+
         "<button class=\"small\" data-ra=\"correct\" data-ix=\""+ix+"\">Correct / pin context</button>"+
         "<button class=\"small\" data-ra=\"off\" data-ix=\""+ix+"\">Turn off</button>";
-    }else{
+    }else if(!i.ref){
       actions="<button class=\"small\" data-ra=\"pinmention\" data-ix=\""+ix+"\">Pin context here</button>";
     }
     return "<div class=\"card\"><span class=\"chip warn\">"+esc(i.type==="part"?"Verse part":i.type)+"</span> <strong>"+
