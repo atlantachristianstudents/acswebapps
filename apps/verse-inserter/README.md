@@ -35,9 +35,21 @@ this folder. It works offline.
   position/label style — full, abbreviation, or as written in the text —
   verse numbers, density, quotes, translation label).
 - **Outline display**: indentation (original/flat/extended) and optional
-  outline path labels (IA3 or I.A.3).
-- **Clean result**: the finished document with no highlighting or controls,
-  exactly as Copy (rich copy for Word/Docs), `.txt`, and `.html` export it.
+  outline path labels (IA3 or I.A.3), from the Outline button in the header.
+- **Partial verses** (S. S. 1:4b): the suffix names a portion of the verse,
+  not a fixed fraction. By default the verse splits into two parts at
+  punctuation (a = first part, b = the other). In Review: Accept the
+  default, use the Whole verse, or highlight the exact portion in the
+  verse text. Repeated citations share one decision for all occurrences.
+  Unconfirmed portions insert the proposal and stay flagged in Review.
+- **Review bulk decisions** (collapsed by default): show all / show none /
+  truncate all long passages over N verses, and confirm all uncertain.
+- Customize verses can **remove brackets** from verse text (supplied
+  words stay, only the [ ] characters go).
+- **Clean result**: the finished document with no highlighting or controls.
+  **Open clean view** shows it standalone in a new tab with collapsible
+  verses. **Save as** copies (rich copy for Word/Docs) or downloads `.txt`,
+  `.html`, Word (`.doc`), or PDF via print.
 - Settings and per-document decisions are remembered on the device.
 
 ## Files

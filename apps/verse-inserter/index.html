@@ -97,6 +97,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <button id="reviewBtn">Review <span id="reviewCount"></span></button>
   <button id="versesBtn">Verses</button>
   <button id="customizeBtn">Customize verses</button>
+  <button id="outlineBtn">Outline</button>
   <button id="settingsBtn">Settings</button>
   <button id="tourBtn">Tour</button>
 </header>
@@ -131,9 +132,17 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     <button id="tabPreview" aria-pressed="true">Preview (decide)</button>
     <button id="tabResult" aria-pressed="false">Clean result</button>
     <span style="flex:1"></span>
-    <button id="copyBtn">Copy result</button>
-    <button id="dlTxt">Download .txt</button>
-    <button id="dlHtml">Download .html</button>
+    <button id="cleanViewBtn">Open clean view</button>
+    <span class="save-wrap">
+      <button id="saveAsBtn" aria-haspopup="menu" aria-expanded="false">Save as &#9662;</button>
+      <span class="save-menu" id="saveMenu" role="menu" hidden>
+        <button role="menuitem" id="copyBtn">Copy result</button>
+        <button role="menuitem" id="dlTxt">Download .txt</button>
+        <button role="menuitem" id="dlHtml">Download .html</button>
+        <button role="menuitem" id="dlWord">Download Word (.doc)</button>
+        <button role="menuitem" id="dlPdf">PDF (print)</button>
+      </span>
+    </span>
   </div>
   <div class="row" id="fetchBar" style="margin-bottom:.8rem">
     <span class="muted" id="fetchStatus2"></span>
@@ -155,6 +164,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <dialog id="reviewDialog">
   <h2>Review</h2>
   <p class="muted">Everything uncertain, in one queue. Confirming clears an item; correcting recomputes what follows.</p>
+  <div id="reviewBulk"></div>
   <div class="row" id="reviewFilters"></div>
   <div id="reviewList"></div>
   <div class="row"><button id="reviewClose">Close</button></div>
@@ -169,6 +179,14 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <h3>Live sample</h3>
   <div class="sheet" id="customSample"></div>
   <div class="row"><button id="customizeClose">Done</button></div>
+</dialog>
+
+<dialog id="outlineDialog">
+  <h2>Outline formatting</h2>
+  <p class="muted">Roman numerals and outline points (I. A. 1. a. (1)) — indentation and path labels like IA3 or I.A.3. Changes apply immediately.</p>
+  <div class="grid2" id="outlineGrid"></div>
+  <p class="muted" id="outlineExample"></p>
+  <div class="row"><button id="outlineClose">Done</button></div>
 </dialog>
 
 <dialog id="settingsDialog">
@@ -190,7 +208,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v6">
+<script id="acswebapps-updater" data-version="verse-inserter-v12">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
