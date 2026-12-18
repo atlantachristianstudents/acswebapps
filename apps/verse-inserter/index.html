@@ -99,7 +99,9 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <button id="customizeBtn">Customize verses</button>
   <button id="outlineBtn">Outline</button>
   <button id="settingsBtn">Settings</button>
-  <button id="extendedTourBtn">Extended tour</button>
+  <button id="cleanViewHeaderBtn" aria-label="Open clean view" title="Open clean view in a new tab">Clean view</button>
+  <button id="extendedTourBtn" aria-label="Extended tour: explore more features" title="Extended tour: explore more features">Explore features</button>
+  <button id="quickTourBtn" aria-label="Quick start tour" title="Quick start tour">Quick tour</button>
   <button id="tourBtn">Tour</button>
 </header>
 <div class="layout">
@@ -204,12 +206,12 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="row" style="margin-top:.8rem"><button id="refDialogClose">Close</button></div>
 </dialog>
 
-<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Inserter is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Paste or upload a document, review the detected references, choose a version and placement, then copy the clean result. It works offline. <button type="button" id="helpQuickTour">Quick start tour</button> <button type="button" id="helpExtendedTour">Extended tour</button><div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
+<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Inserter is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Paste or upload a document, review the detected references, choose a version and placement, then copy the clean result. It works offline. <button type="button" id="helpQuickTour">Quick start tour</button> <button type="button" id="helpExtendedTour" aria-label="Extended tour: explore more features" title="Extended tour: explore more features">Explore features</button><div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v16">
+<script id="acswebapps-updater" data-version="verse-inserter-v17">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

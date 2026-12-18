@@ -1460,6 +1460,7 @@ $("dlHtml").onclick=function(){download("verse-inserter.html",exportHTML(),"text
 $("dlWord").onclick=function(){download("verse-inserter.doc",exportWord(),"application/msword");};
 $("dlPdf").onclick=printPDF;
 $("cleanViewBtn").onclick=openCleanView;
+$("cleanViewHeaderBtn").onclick=openCleanView;
 $("outlineBtn").onclick=function(){renderOutline();$("outlineDialog").showModal();};
 $("outlineClose").onclick=function(){$("outlineDialog").close();};
 (function(){
@@ -1538,8 +1539,8 @@ var quickSteps=[
   target:function(){return $("customizeBtn");},
   before:tourHideSidebar},
  {title:"Clean result and clean view",
-  body:"Clean result is the finished document with no highlighting. Open clean view puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — take the Extended tour for everything else, or Close and jump in!",
-  target:function(){return $("cleanViewBtn");},
+  body:"Clean result is the finished document with no highlighting. Clean view in the header (or Open clean view) puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — choose Explore features for everything else, or Close and jump in!",
+  target:function(){return $("cleanViewHeaderBtn");},
   before:tourHideSidebar,
   explore:true}
 ];
@@ -1583,8 +1584,8 @@ var extendedSteps=[
   target:function(){return $("saveAsBtn");},
   before:tourHideSidebar},
  {title:"Offline, remembered, help",
-  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Preview tab is for deciding; Clean result and the standalone clean view (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, the Extended tour button by Settings replays this tour anytime, and Tour lets you replay the quick start or this extended tour.",
-  target:function(){return $("cleanViewBtn");},
+  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Preview tab is for deciding; Clean result and the standalone clean view (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, the Quick tour and Explore features buttons by Settings replay either tour anytime.",
+  target:function(){return $("cleanViewHeaderBtn");},
   before:tourHideSidebar}
 ];
 var tourSteps=quickSteps,tourKind="quick";
@@ -1600,7 +1601,7 @@ function endTour(){
   if(!tourEl)return;
   tourDone();
   tourEl.remove();tourEl=null;
-  if(tourMobile())setSidebar(true); /* keep header (incl. Extended tour) reachable */
+  if(tourMobile())setSidebar(true); /* keep header (incl. Explore features) reachable */
   document.removeEventListener("keydown",tourKeys,true);
   window.removeEventListener("resize",positionTour);
   if(tourPrevFocus&&tourPrevFocus.focus)tourPrevFocus.focus();
@@ -1647,7 +1648,7 @@ function showTourStep(i){
     return "<span class=\"tour-dot"+(j===i?" on":"")+"\" aria-hidden=\"true\"></span>";}).join("");
   var last=i===tourSteps.length-1;
   pop.innerHTML=
-    "<p class=\"tour-count\">"+(tourKind==="extended"?"Extended tour":"Quick start")+
+    "<p class=\"tour-count\">"+(tourKind==="extended"?"Explore features":"Quick start")+
     " · Step "+(i+1)+" of "+tourSteps.length+"</p>"+
     "<h2>"+esc(step.title)+"</h2><p>"+esc(step.body)+"</p>"+
     (step.action?"<div class=\"row\"><button type=\"button\" class=\"tour-action\">"+esc(step.action.label)+"</button></div>":"")+
@@ -1655,10 +1656,10 @@ function showTourStep(i){
     (step.explore?"":"<button type=\"button\" class=\"tour-skip\">Skip tour</button>")+
     "<span class=\"tour-dots\">"+dots+"</span>"+
     (!step.explore&&i>0?"<button type=\"button\" class=\"tour-back\">Back</button>":"")+
-    (step.explore?"<button type=\"button\" class=\"tour-explore\">Extended tour</button>":"")+
+    (step.explore?"<button type=\"button\" class=\"tour-explore\" aria-label=\"Extended tour: explore more features\" title=\"Extended tour: explore more features\">Explore features</button>":"")+
     "<button type=\"button\" class=\"primary tour-next\">"+(step.explore?"Close":last?"Done":"Next")+"</button>"+
     "</div>";
-  pop.setAttribute("aria-label",(tourKind==="extended"?"Extended tour":"Quick start tour")+
+  pop.setAttribute("aria-label",(tourKind==="extended"?"Explore features tour":"Quick start tour")+
     ", step "+(i+1)+" of "+tourSteps.length+": "+step.title);
   var skip=pop.querySelector(".tour-skip");
   if(skip)skip.onclick=endTour;
@@ -1708,13 +1709,13 @@ function openTourChooser(){
     "<p class=\"tour-count\">Guided tours</p><h2>Which tour?</h2>"+
     "<p><strong>Quick start</strong> — the core flow in 5 steps: add a document, check detections, review, customize/save, clean view."+
     (quickDone?" ✓":"")+"</p>"+
-    "<p><strong>Extended tour</strong> — every remaining feature in 10 steps: detection smarts, Verses list, version/placement, outline, customize in depth, settings, exports, offline."+
+    "<p><strong>Explore features</strong> — every remaining feature in 10 steps: detection smarts, Verses list, version/placement, outline, customize in depth, settings, exports, offline."+
     (extDone?" ✓":"")+"</p>"+
     "<div class=\"tour-nav\">"+
     "<button type=\"button\" class=\"tour-skip\">Not now</button>"+
     "<span class=\"tour-dots\"></span>"+
     "<button type=\"button\" class=\"tour-choose-quick\">Quick start</button>"+
-    "<button type=\"button\" class=\"primary tour-choose-extended\">Extended tour</button>"+
+    "<button type=\"button\" class=\"primary tour-choose-extended\" aria-label=\"Extended tour: explore more features\" title=\"Extended tour: explore more features\">Explore features</button>"+
     "</div></div>";
   document.body.appendChild(tourEl);
   var pop=tourEl.querySelector(".tour-pop");
@@ -1740,6 +1741,7 @@ function openTourChooser(){
 }
 $("tourBtn").onclick=openTourChooser;
 $("extendedTourBtn").onclick=function(){startTour("extended");};
+$("quickTourBtn").onclick=function(){startTour("quick");};
 ["helpQuickTour","helpExtendedTour"].forEach(function(id){
   var b=$(id);if(!b)return;
   b.onclick=function(){
