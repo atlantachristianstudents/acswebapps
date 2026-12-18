@@ -201,13 +201,4 @@ window.APPS = [
     tags: ["Tools", "Presentation"],
     status: "beta"
   },
-  {
-    id: "leaderboard",
-    name: "Leaderboard",
-    description: "Import standings and present a ranked leaderboard with ties handled. It works offline.",
-    icon: "🏆",
-    iconUrl: "apps/leaderboard/icons/icon.svg",
-    tags: ["Tools", "Presentation", "Reading"],
-    status: "beta"
-  },
 ];
