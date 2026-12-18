@@ -1,8 +1,8 @@
 // Offline cache for this app. Bump VERSION whenever you change index.html
 // (or add/remove files), so installed devices pick up the new version.
 // Also update the acswebapps-updater data-version in index.html to match.
-var VERSION = "verse-inserter-v1";
-var FILES = ["./", "index.html", "verse-inserter.js", "manifest.webmanifest", "icons/icon.svg"];
+var VERSION = "verse-inserter-v2";
+var FILES = ["./", "index.html", "style.css", "verse-inserter.js", "extraction.js", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(

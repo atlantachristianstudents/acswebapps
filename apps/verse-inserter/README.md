@@ -40,6 +40,18 @@ this folder. It works offline.
   exactly as Copy (rich copy for Word/Docs), `.txt`, and `.html` export it.
 - Settings and per-document decisions are remembered on the device.
 
+## Files
+
+- `index.html` — markup plus the self-contained ACS Web Apps blocks
+  (usage, no-pinch, directory-home, updater)
+- `style.css` — app styles (light/dark)
+- `verse-inserter.js` — book table, reference detector with running
+  context, outline structure, samples; loadable in Node for tests
+- `extraction.js` — DOCX/RTF/PDF extraction, incl. empty-password RC4
+- `app.js` — UI logic: state, rendering, review queue, customize panel,
+  version loading, copy/export
+- `sw.js` / `manifest.webmanifest` / `icons/icon.svg` — PWA shell
+
 ## Known limits (static version)
 
 - **Image OCR** uses the browser's built-in text detection where available
@@ -63,6 +75,6 @@ this folder. It works offline.
 
 ## Offline behavior
 
-- The app shell is cached by `sw.js` (`verse-inserter-v1`); bump `VERSION`
+- The app shell is cached by `sw.js` (`verse-inserter-v2`); bump `VERSION`
   (and the updater `data-version` in `index.html`) when files change.
 - Bible versions work offline after first use and survive app updates.
