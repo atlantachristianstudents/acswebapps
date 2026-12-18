@@ -99,7 +99,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <button id="customizeBtn">Customize verses</button>
   <button id="outlineBtn">Outline</button>
   <button id="settingsBtn">Settings</button>
-  <button id="cleanViewHeaderBtn" aria-label="Open clean view" title="Open clean view in a new tab">Clean view</button>
+  <button id="cleanViewHeaderBtn" aria-label="Open final result in new tab" title="Open final result in new tab">Open final</button>
   <button id="extendedTourBtn" aria-label="Extended tour: explore more features" title="Extended tour: explore more features">Explore features</button>
   <button id="quickTourBtn" aria-label="Quick start tour" title="Quick start tour">Quick tour</button>
   </header>
@@ -131,8 +131,8 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 </aside>
 <main>
   <div class="tabs" role="tablist">
-    <button id="tabPreview" aria-pressed="true">Preview (decide)</button>
-    <button id="tabResult" aria-pressed="false">Clean result</button>
+    <button id="tabPreview" aria-pressed="true">Fix detections</button>
+    <button id="tabResult" aria-pressed="false">Final result</button>
     <span style="flex:1"></span>
     <span class="save-wrap">
       <button id="saveAsBtn" aria-haspopup="menu" aria-expanded="false">Save as &#9662;</button>
@@ -150,7 +150,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   </div>
   <div class="banner" id="banner"></div>
   <div class="sheet" id="sheet"></div>
-  <p class="muted">Tap a highlight for its actions — turn it off, correct it, or pin the context. Select missed text to add it as a verse. The clean result has no highlighting.</p>
+  <p class="muted">Tap a highlight for its actions — turn it off, correct it, or pin the context. Select missed text to add it as a verse. The final result has no highlighting.</p>
 </main>
 </div>
 
@@ -204,12 +204,12 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="row" style="margin-top:.8rem"><button id="refDialogClose">Close</button></div>
 </dialog>
 
-<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Inserter is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Paste or upload a document, review the detected references, choose a version and placement, then copy the clean result. It works offline. <button type="button" id="helpQuickTour">Quick start tour</button> <button type="button" id="helpExtendedTour" aria-label="Extended tour: explore more features" title="Extended tour: explore more features">Explore features</button><div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
+<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Inserter is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Paste or upload a document, review the detected references, choose a version and placement, then copy the final result. It works offline. <button type="button" id="helpQuickTour">Quick start tour</button> <button type="button" id="helpExtendedTour" aria-label="Extended tour: explore more features" title="Extended tour: explore more features">Explore features</button><div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v18">
+<script id="acswebapps-updater" data-version="verse-inserter-v19">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

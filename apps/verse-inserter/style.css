@@ -152,7 +152,7 @@ padding:.4rem;display:flex;flex-direction:column;min-width:230px}
 .tabs .save-wrap>button{width:100%}
 .save-menu{left:auto;right:0;min-width:min(260px,86vw)}
 }
-/* Print / PDF: clean result only */
+/* Print / PDF: final result only */
 @media print{
 header,aside,.tabs,#fetchBar,.banner,.acswebapps-help,#acswebapps-directory-home,main>p.muted{display:none!important}
 body{background:#fff;color:#000}

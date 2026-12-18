@@ -1520,7 +1520,7 @@ function cleanViewHTML(){
   var out=renderDocument("cleanview");
   return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"+
-    "<title>Verse Inserter \u2014 clean view</title>"+
+    "<title>Verse Inserter \u2014 final result</title>"+
     "<style>:root{color-scheme:light dark}body{font:16px/1.65 Georgia,serif;max-width:760px;"+
     "margin:0 auto;padding:1.2rem 1rem 3rem;background:#f7f8fc;color:#182033}"+
     "@media(prefers-color-scheme:dark){body{background:#0d111b;color:#edf0fa}"+
@@ -1545,7 +1545,7 @@ function cleanViewHTML(){
     "hr{border:0}@media print{.bar{display:none}body{background:#fff}.sheet{border:0;padding:0}"+
     "details.verse-block{break-inside:avoid}}"+
     "</style></head><body>"+
-    "<div class=\"bar\"><span>Clean view \u2014 tap a verse reference to collapse or expand it.</span>"+
+    "<div class=\"bar\"><span>Final result \u2014 tap a verse reference to collapse or expand it.</span>"+
     "<button id=\"expandAll\">Expand all</button><button id=\"collapseAll\">Collapse all</button></div>"+
     "<div class=\"sheet\">"+out.html+"</div>"+
     "<script>function setAll(open){document.querySelectorAll('details.verse-block')"+
@@ -1557,7 +1557,7 @@ function cleanViewHTML(){
 function openCleanView(){
   var url=URL.createObjectURL(new Blob([cleanViewHTML()],{type:"text/html"}));
   var win=window.open(url,"_blank");
-  if(!win){setFetchStatus("Pop-up blocked \u2014 allow pop-ups to open the clean view.");}
+  if(!win){setFetchStatus("Pop-up blocked \u2014 allow pop-ups to open the final result.");}
   setTimeout(function(){URL.revokeObjectURL(url);},60000);
 }
 
@@ -1605,7 +1605,7 @@ $("settingsClose").onclick=function(){$("settingsDialog").close();};
 $("refDialogClose").onclick=function(){$("refDialog").close();};
 $("copyBtn").onclick=function(){
   var out=renderDocument("result");
-  function done(){setFetchStatus("Copied clean result.");}
+  function done(){setFetchStatus("Copied final result.");}
   if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){
     navigator.clipboard.write([new ClipboardItem({
       "text/html":new Blob([exportHTML()],{type:"text/html"}),
@@ -1693,7 +1693,7 @@ var quickSteps=[
   before:function(){setSidebar(false);},
   action:{label:"Load ministry example",run:function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry example loaded.");}}},
  {title:"Check what got detected",
-  body:"References are highlighted in the preview, with running book/chapter context so \u201cverse 8\u201d resolves from what came before. Tap a highlight to turn a misread off or on, correct it, or pin the context. Select missed text in the preview to add it as a verse by hand.",
+  body:"References are highlighted in Fix detections, with running book/chapter context so \u201cverse 8\u201d resolves from what came before. Tap a highlight to turn a misread off or on, correct it, or pin the context. Select missed text in Fix detections to add it as a verse by hand.",
   target:function(){
     if(tourMobile())return $("versesBtn");
     var m=document.querySelector("mark.ref");return m||$("verseFilters");},
@@ -1703,11 +1703,11 @@ var quickSteps=[
   target:function(){return $("reviewBtn");},
   before:tourHideSidebar},
  {title:"Customize and save",
-  body:"Customize verses picks how inserted verses look, from a design board of preset looks. When you're happy, Save as copies the clean result or downloads it as .txt, .html, Word, or PDF. Version and Placement up top choose the Bible version and where verses go.",
+  body:"Customize verses picks how inserted verses look, from a design board of preset looks. When you're happy, Save as copies the final result or downloads it as .txt, .html, Word, or PDF. Version and Placement up top choose the Bible version and where verses go.",
   target:function(){return $("customizeBtn");},
   before:tourHideSidebar},
- {title:"Clean result and clean view",
-  body:"Clean result is the finished document with no highlighting. Clean view in the header (or Open clean view) puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — choose Explore features for everything else, or Close and jump in!",
+ {title:"Final result and Open final",
+  body:"Final result is the finished document with no highlighting. Open final in the header puts it in a new tab by itself, where each verse taps to collapse or expand. That's the core flow — choose Explore features for everything else, or Close and jump in!",
   target:function(){return $("cleanViewHeaderBtn");},
   before:tourHideSidebar,
   explore:true}
@@ -1748,11 +1748,11 @@ var extendedSteps=[
   target:function(){return $("settingsBtn");},
   before:tourHideSidebar},
  {title:"Save as in depth",
-  body:"Copy result is a rich copy — formatting survives pasting into Word or Docs. Downloads: .txt, .html, Word (.doc), and PDF via print (choose \u201cSave as PDF\u201d), with new-page placements honored as page breaks. Long passages still undecided are included in full, and the banner in Preview reminds you.",
+  body:"Copy result is a rich copy — formatting survives pasting into Word or Docs. Downloads: .txt, .html, Word (.doc), and PDF via print (choose \u201cSave as PDF\u201d), with new-page placements honored as page breaks. Long passages still undecided are included in full, and the banner in Fix detections reminds you.",
   target:function(){return $("saveAsBtn");},
   before:tourHideSidebar},
  {title:"Offline, remembered, help",
-  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Preview tab is for deciding; Clean result and the standalone clean view (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, the Quick tour and Explore features buttons by Settings replay either tour anytime.",
+  body:"Settings, your document and your decisions are remembered on this device, and the app works offline and can be installed. The Fix detections tab is for deciding; Final result and the standalone final result (Expand all / Collapse all) are the finished document. The ? button has help and Check for updates, the Quick tour and Explore features buttons by Settings replay either tour anytime.",
   target:function(){return $("cleanViewHeaderBtn");},
   before:tourHideSidebar}
 ];
@@ -1875,7 +1875,7 @@ function openTourChooser(){
   tourEl.innerHTML="<div class=\"tour-ring\" aria-hidden=\"true\" style=\"display:none\"></div>"+
     "<div class=\"tour-pop\" role=\"dialog\" aria-modal=\"true\" aria-label=\"Choose a tour\">"+
     "<p class=\"tour-count\">Guided tours</p><h2>Which tour?</h2>"+
-    "<p><strong>Quick start</strong> — the core flow in 5 steps: add a document, check detections, review, customize/save, clean view."+
+    "<p><strong>Quick start</strong> — the core flow in 5 steps: add a document, check detections, review, customize/save, final result."+
     (quickDone?" ✓":"")+"</p>"+
     "<p><strong>Explore features</strong> — every remaining feature in 10 steps: detection smarts, Verses list, version/placement, outline, customize in depth, settings, exports, offline."+
     (extDone?" ✓":"")+"</p>"+

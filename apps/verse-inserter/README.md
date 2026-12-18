@@ -17,7 +17,7 @@ this folder. It works offline.
   parenthetical (John 3:16) does not override the context, and a bare (5:13)
   sets the chapter for a following (v. 14). Bracketed page numbers like [409]
   are never treated as references.
-- **Preview = decide**: tap a highlight to turn it off or correct it, select
+- **Fix detections**: tap a highlight to turn it off or correct it, select
   missed text to add it, pin "take this as the current book and chapter" at
   any point (following inferences recompute), and work the unified **Review**
   queue (context-reset, book, chapter, verse, and long-passage items, each
@@ -46,8 +46,8 @@ this folder. It works offline.
   truncate all long passages over N verses, and confirm all uncertain.
 - Customize verses can **remove brackets** from verse text (supplied
   words stay, only the [ ] characters go).
-- **Clean result**: the finished document with no highlighting or controls.
-  **Open clean view** shows it standalone in a new tab with collapsible
+- **Final result**: the finished document with no highlighting or controls.
+  **Open final** shows it standalone in a new tab with collapsible
   verses. **Save as** copies (rich copy for Word/Docs) or downloads `.txt`,
   `.html`, Word (`.doc`), or PDF via print.
 - Settings and per-document decisions are remembered on the device.
