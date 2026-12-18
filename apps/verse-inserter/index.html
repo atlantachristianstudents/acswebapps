@@ -83,6 +83,17 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <label class="muted">Version
     <select id="versionPicker" aria-label="Bible version"></select>
   </label>
+  <label class="muted header-placement">Placement
+    <select aria-label="Placement of inserted verses" id="placement">
+      <option value="below">Below the paragraph</option>
+      <option value="above">Above the paragraph</option>
+      <option value="inline">Inline, right where the reference is</option>
+      <option value="top">Collected at the top</option>
+      <option value="bottom">Collected at the bottom</option>
+      <option value="newpage-before">Collected on a new page before</option>
+      <option value="newpage-after">Collected on a new page after</option>
+    </select>
+  </label>
   <button id="reviewBtn">Review <span id="reviewCount"></span></button>
   <button id="versesBtn">Verses</button>
   <button id="customizeBtn">Customize verses</button>
@@ -106,18 +117,6 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="row">
     <button class="small" id="loadSample">Load sample</button>
     <button class="small" id="loadMinistry">Load ministry example</button>
-  </div>
-  <div class="field">
-    <label>Placement of inserted verses</label>
-    <select id="placement">
-      <option value="below">Below the paragraph</option>
-      <option value="above">Above the paragraph</option>
-      <option value="inline">Inline, right where the reference is</option>
-      <option value="top">Collected at the top</option>
-      <option value="bottom">Collected at the bottom</option>
-      <option value="newpage-before">Collected on a new page before</option>
-      <option value="newpage-after">Collected on a new page after</option>
-    </select>
   </div>
   <div class="row">
     <span class="muted" id="fetchStatus"></span>
@@ -191,7 +190,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v5">
+<script id="acswebapps-updater" data-version="verse-inserter-v6">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

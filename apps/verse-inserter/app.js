@@ -14,12 +14,18 @@ var DEFAULTS={placement:"below",version:"rcv",contextTracking:true,chapterMentio
   pathLabels:"off",pathStyle:"compact",sidebarHidden:false,apiBase:"http://localhost:3000",
   source:"version",preset:"quote-bar",
   verseStyle:{refPosition:"before",refBold:true,italic:false,block:"quote-bar",verseNumbers:true,
-    numberStyle:"sup",density:"comfortable",labelStyle:"full",quotes:false,translationLabel:true,
+    numberStyle:"sup",density:"comfortable",labelStyle:"full",quotes:false,translationLabel:false,
     spacing:"normal"}};
 var settings=JSON.parse(JSON.stringify(DEFAULTS));
 try{var saved=JSON.parse(localStorage.getItem("verse-inserter-settings")||"null");
   if(saved){for(var k in saved)settings[k]=saved[k];
-    settings.verseStyle=Object.assign({},DEFAULTS.verseStyle,saved.verseStyle||{});}}catch(_){}
+    settings.verseStyle=Object.assign({},DEFAULTS.verseStyle,saved.verseStyle||{});
+    /* Translation label now defaults off (all verses share one version);
+       force it off once for previously saved settings. Toggling it back on
+       in Customize sticks, since the migration flag is persisted. */
+    if(!saved.translationLabelMigrated){settings.verseStyle.translationLabel=false;
+      settings.translationLabelMigrated=true;
+      try{localStorage.setItem("verse-inserter-settings",JSON.stringify(settings));}catch(_){}}}}catch(_){}
 function saveSettings(){try{localStorage.setItem("verse-inserter-settings",JSON.stringify(settings));}catch(_){}}
 
 /* ---------- document state (persisted) ---------- */

@@ -12,6 +12,8 @@ header{display:flex;align-items:center;gap:.6rem;padding:.55rem 1rem;border-bott
 background:var(--surface);flex-wrap:wrap;position:sticky;top:0;z-index:20}
 header h1{font-size:1.05rem;margin:0;letter-spacing:-.02em}
 header .spacer{flex:1}
+header label{display:flex;align-items:center;gap:.35rem}
+header label select{max-width:230px}
 button,select,input,textarea{font:inherit;color:inherit}
 button{border:1px solid var(--border);background:var(--surface);border-radius:8px;
 padding:.38rem .7rem;cursor:pointer;min-height:36px}
@@ -67,17 +69,19 @@ dialog::backdrop{background:#0008}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.2rem}
 #versesBtn{display:none}
 @media(max-width:760px){
-/* Compact two-row sticky header (~100px): title/version/settings, then actions */
-header{padding:.3rem .6rem;gap:.35rem}
+/* Compact sticky header: title/settings/tour, version+placement, then actions */
+header{padding:.25rem .6rem;gap:.3rem}
 header h1{font-size:.98rem;order:1;white-space:nowrap}
-header label{order:2;margin-left:auto;font-size:.85rem}
-header label select{max-width:118px}
-#settingsBtn{order:3}
+#settingsBtn{order:2;margin-left:auto}
+#tourBtn{order:3}
 header .spacer{order:4;flex-basis:100%;height:0}
-#sidebarToggle{order:5;flex:1.2}
-#reviewBtn{order:6;flex:1}
-#versesBtn{order:7;flex:1;display:block}
-#customizeBtn{order:8;flex:1.2}
+header label{order:5;flex:1 1 42%;font-size:.85rem;min-width:0}
+header label.header-placement{order:6;flex:1.25 1 52%}
+header label select{flex:1;min-width:0;max-width:none;width:100%}
+#sidebarToggle{order:7;flex:1.2}
+#reviewBtn{order:8;flex:1}
+#versesBtn{order:9;flex:1;display:block}
+#customizeBtn{order:10;flex:1.2}
 #refCount{display:none}
 /* 44px tap targets */
 button,button.small{min-height:44px;padding:.45rem .6rem;white-space:nowrap}
