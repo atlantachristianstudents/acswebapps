@@ -65,8 +65,41 @@ dialog{border:1px solid var(--border);border-radius:14px;background:var(--surfac
 max-width:min(860px,94vw);width:860px;max-height:90vh;overflow:auto;padding:1.2rem}
 dialog::backdrop{background:#0008}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.2rem}
-@media(max-width:760px){aside{position:fixed;inset:53px auto 0 0;z-index:15;width:min(88vw,340px);
-box-shadow:4px 0 18px #0003}.grid2{grid-template-columns:1fr}.sheet{padding:1rem}}
+#versesBtn{display:none}
+@media(max-width:760px){
+/* Compact two-row sticky header (~100px): title/version/settings, then actions */
+header{padding:.3rem .6rem;gap:.35rem}
+header h1{font-size:.98rem;order:1;white-space:nowrap}
+header label{order:2;margin-left:auto;font-size:.85rem}
+header label select{max-width:118px}
+#settingsBtn{order:3}
+header .spacer{order:4;flex-basis:100%;height:0}
+#sidebarToggle{order:5;flex:1.2}
+#reviewBtn{order:6;flex:1}
+#versesBtn{order:7;flex:1;display:block}
+#customizeBtn{order:8;flex:1.2}
+#refCount{display:none}
+/* 44px tap targets */
+button,button.small{min-height:44px;padding:.45rem .6rem;white-space:nowrap}
+header button,.tabs button{font-size:.88rem;padding-inline:.35rem}
+select,input[type=text],input[type=url],input[type=number],input[type=file]{min-height:44px}
+input[type=file]{width:100%}
+.tabs button{flex:1}
+main{padding:.8rem .8rem 84px}
+.layout{min-height:0}
+/* Upload panel: full-screen drawer, nothing clipped under the header */
+aside{position:fixed;inset:0;z-index:30;width:100%;max-height:none;border-right:0;
+padding:1rem 1rem 84px;box-shadow:none}
+.grid2{grid-template-columns:1fr}
+.sheet{padding:1rem}
+dialog{width:94vw;max-width:94vw;padding:.9rem;max-height:92vh}
+/* Design board: two compact columns, one sample passage per card */
+.board{grid-template-columns:1fr 1fr;gap:.5rem}
+.preset{padding:.5rem}
+.preset h4{font-size:.82rem;margin-bottom:.3rem}
+.preset .verse-block{font-size:.76em;line-height:1.35;margin:.25em 0 .25em .2em;padding:.3em .5em;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.preset [class*=density-]>.verse-block:nth-child(n+2){display:none}
+}
 .muted{color:var(--muted);font-size:.9rem}
 .acswebapps-help{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:1000;background:var(--bg,Canvas);border-radius:50%;display:inline-block;font:14px/1.5 system-ui,sans-serif;color:inherit}
 .acswebapps-help>summary{display:block;list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:50%;width:32px;height:32px;line-height:30px;text-align:center;box-sizing:border-box}

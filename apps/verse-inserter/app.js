@@ -158,12 +158,12 @@ function lookupLocal(r){
     for(var v=start;v<=end;v++){
       var t=rcvMap[r.book+":"+r.chapter+":"+v];
       if(t===undefined)break;
-      verses.push({verse:v,text:t});
+      verses.push({verse:v,text:cleanVerseText(t)});
     }
     if(r.endChapter&&r.endChapter!==r.chapter){
       for(var v2=1;v2<=r.verseEnd;v2++){
         var t2=rcvMap[r.book+":"+r.endChapter+":"+v2];
-        if(t2!==undefined)verses.push({verse:v2,text:t2});
+        if(t2!==undefined)verses.push({verse:v2,text:cleanVerseText(t2)});
       }
     }
   }else{
@@ -172,17 +172,34 @@ function lookupLocal(r){
     var chap=book.chapters[r.chapter-1]||[];
     var s2=r.wholeChapter?1:r.verseStart;
     var e2=r.wholeChapter?chap.length:Math.min(r.verseEnd,chap.length);
-    for(var i=s2;i<=e2;i++)verses.push({verse:i,text:chap[i-1]});
+    for(var i=s2;i<=e2;i++)verses.push({verse:i,text:cleanVerseText(chap[i-1])});
   }
   var entry=TRANSLATIONS.filter(function(t){return t.code===code;})[0];
   return {verses:verses,translation:entry?entry.short:code,
     error:verses.length?null:"Verse not found in this version."};
 }
+function cleanVerseText(t){
+  return String(t==null?"":t).replace(/\s+([,.;:!?%])/g,"$1")
+    .replace(/\s+([)\]])/g,"$1").replace(/([(\[])\s+/g,"$1")
+    .replace(/\s+/g," ").trim();
+}
+function setFetchStatus(msg){
+  $("fetchStatus").textContent=msg;
+  if($("fetchStatus2"))$("fetchStatus2").textContent=msg;
+}
+var fetching=false,fetchQueued=false;
+function autoFetch(){
+  if(detected.refs.some(function(r){return !isOff(r)&&!r.unresolved;}))fetchVerses();
+}
 function fetchVerses(){
+  if(fetching){fetchQueued=true;return;}
+  fetching=true;
+  var finishFetch=function(){fetching=false;
+    if(fetchQueued){fetchQueued=false;fetchVerses();}};
   var refs=detected.refs.filter(function(r){return !isOff(r)&&!r.unresolved;});
-  if(!refs.length){$("fetchStatus").textContent="No references to fetch.";return;}
-  $("fetchStatus").textContent="Fetching…";
-  var done=function(msg){$("fetchStatus").textContent=msg;render();};
+  if(!refs.length){fetching=false;setFetchStatus("No references to fetch.");return;}
+  setFetchStatus("Fetching…");
+  var done=function(msg){setFetchStatus(msg);render();finishFetch();};
   if(settings.source==="api"){
     var payload={references:refs.map(function(r){return{id:r.id,
       reference:VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full"),
@@ -192,7 +209,8 @@ function fetchVerses(){
     .then(function(r){if(!r.ok)throw new Error("API returned "+r.status);return r.json();})
     .then(function(data){
       (data.results||[]).forEach(function(res){
-        verseTexts[res.id]={verses:res.verses||(res.text?[{verse:null,text:res.text}]:[]),
+        verseTexts[res.id]={verses:(res.verses||(res.text?[{verse:null,text:res.text}]:[]))
+          .map(function(v){return{verse:v.verse,text:cleanVerseText(v.text)};}),
           translation:res.translation||"",error:res.error||null};});
       done("Fetched "+refs.length+" references from your API.");
     }).catch(function(e){done("API unreachable ("+e.message+"). Placeholders shown.");});
@@ -200,7 +218,8 @@ function fetchVerses(){
   }
   loadTranslation(settings.version).then(function(){
     refs.forEach(function(r){verseTexts[r.id]=lookupLocal(r);});
-    done("Verses ready ("+settings.version.toUpperCase()+").");
+    var entry=TRANSLATIONS.filter(function(t){return t.code===settings.version;})[0];
+    done("Verses ready ("+(entry?entry.short:settings.version)+").");
   }).catch(function(e){done(e.message);});
 }
 
@@ -223,10 +242,10 @@ function verseBlockHTML(r,forExport){
     body=list.map(function(v){
       var num="";
       if(vs.verseNumbers&&v.verse!=null&&(list.length>1||r.wholeChapter)){
-        num=vs.numberStyle==="sup"?"<sup>"+v.verse+"</sup>":
+        num=vs.numberStyle==="sup"?"<sup>"+v.verse+"</sup> ":
             vs.numberStyle==="bracket"?"["+v.verse+"] ":""+v.verse+" ";
       }
-      return num+esc(v.text);
+      return num+esc(cleanVerseText(v.text));
     }).join(" ")+esc(note);
     if(vs.quotes)body="&ldquo;"+body+"&rdquo;";
   }
@@ -249,7 +268,7 @@ function verseBlockText(r){
   var list=data.verses.slice(),trunc=truncateCount(r),note="";
   if(trunc&&list.length>trunc){list=list.slice(0,trunc);note=" … ["+label+" truncated]";}
   var body=list.map(function(v){
-    return (vs.verseNumbers&&v.verse!=null&&list.length>1?v.verse+" ":"")+v.text;
+    return (vs.verseNumbers&&v.verse!=null&&list.length>1?v.verse+" ":"")+cleanVerseText(v.text);
   }).join(" ")+note;
   if(vs.quotes)body="“"+body+"”";
   var trans=(vs.translationLabel&&data.translation)?" ("+data.translation+")":"";
@@ -394,37 +413,47 @@ function refChips(r){
 }
 function renderVerseList(){
   var filters=[["all","All"],["review","To review"],["long","Long"],["off","Off"]];
-  $("verseFilters").innerHTML=filters.map(function(f){
-    return "<button class=\"small\" data-vf=\""+f[0]+"\" aria-pressed=\""+(verseFilter===f[0])+"\">"+f[1]+"</button>";}).join("");
-  Array.prototype.forEach.call($("verseFilters").querySelectorAll("button"),function(b){
-    b.onclick=function(){verseFilter=b.dataset.vf;renderVerseList();};});
   var list=detected.refs.filter(function(r){
     if(verseFilter==="off")return isOff(r);
     if(verseFilter==="long")return r.flags.some(function(f){return f.type==="long";});
     if(verseFilter==="review")return reviewItems().some(function(i){return i.ref===r;});
     return true;});
-  $("verseListCount").textContent="("+list.length+")";
-  $("verseList").innerHTML=list.map(function(r){
+  var filtersHTML=filters.map(function(f){
+    return "<button class=\"small\" data-vf=\""+f[0]+"\" aria-pressed=\""+(verseFilter===f[0])+"\">"+f[1]+"</button>";}).join("");
+  var listHTML=list.map(function(r){
     var label=r.unresolved?"? "+r.text:
       VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"abbr");
     return "<div class=\"card\"><strong>"+esc(label)+"</strong> "+refChips(r)+
-      "<div class=\"reason\">“"+esc(r.text)+"”</div>"+
+      "<div class=\"reason\">\u201c"+esc(r.text)+"\u201d</div>"+
       "<div class=\"row\"><button class=\"small\" data-act=\"toggle\" data-id=\""+r.id+"\">"+
       (isOff(r)?"Turn on":"Turn off")+"</button>"+
       "<button class=\"small\" data-act=\"edit\" data-id=\""+r.id+"\">Correct / pin</button></div></div>";
   }).join("")||"<p class=\"muted\">None.</p>";
-  Array.prototype.forEach.call($("verseList").querySelectorAll("button"),function(b){
-    b.onclick=function(){
-      var r=detected.refs.filter(function(x){return x.id===b.dataset.id;})[0];
-      if(b.dataset.act==="toggle")toggleRef(r);else openRefDialog(r);};});
+  [["verseFilters","verseList","verseListCount"],
+   ["verseFilters2","verseList2","verseListCount2"]].forEach(function(ids){
+    if(!$(ids[0]))return;
+    $(ids[0]).innerHTML=filtersHTML;
+    $(ids[1]).innerHTML=listHTML;
+    $(ids[2]).textContent="("+list.length+")";
+    Array.prototype.forEach.call($(ids[0]).querySelectorAll("button"),function(b){
+      b.onclick=function(){verseFilter=b.dataset.vf;renderVerseList();};});
+    Array.prototype.forEach.call($(ids[1]).querySelectorAll("button"),function(b){
+      b.onclick=function(){
+        var r=detected.refs.filter(function(x){return x.id===b.dataset.id;})[0];
+        if(b.dataset.act==="toggle")toggleRef(r);else openRefDialog(r);};});
+  });
 }
 function renderPins(){
-  $("pinList").innerHTML=doc.pins.length?"<h3>Context pins</h3>"+doc.pins.map(function(p,i){
+  var html=doc.pins.length?"<h3>Context pins</h3>"+doc.pins.map(function(p,i){
     return "<div class=\"card\">From character "+p.offset+": <strong>"+
       esc(VI.BOOKS[p.book][0])+(p.chapter?" "+p.chapter:"")+"</strong> "+
       "<button class=\"small\" data-pin=\""+i+"\">Remove</button></div>";}).join(""):"";
-  Array.prototype.forEach.call($("pinList").querySelectorAll("button"),function(b){
-    b.onclick=function(){doc.pins.splice(+b.dataset.pin,1);saveDoc();render();};});
+  ["pinList","pinList2"].forEach(function(id){
+    if(!$(id))return;
+    $(id).innerHTML=html;
+    Array.prototype.forEach.call($(id).querySelectorAll("button"),function(b){
+      b.onclick=function(){doc.pins.splice(+b.dataset.pin,1);saveDoc();render();};});
+  });
 }
 function toggleRef(r){
   doc.decisions[r.id]=doc.decisions[r.id]||{};
@@ -666,8 +695,10 @@ function setDocument(text,status){
   verseTexts={};saveDoc();
   $("docText").value=text;
   $("uploadStatus").textContent=status||"";
+  setFetchStatus("");
   if(text.trim())setSidebar(true);
   render();
+  autoFetch();
 }
 function ocrImage(file){
   if(!("TextDetector" in window)){
@@ -734,13 +765,22 @@ function exportHTML(){
 function setSidebar(hidden){
   settings.sidebarHidden=hidden;saveSettings();
   $("sidebar").classList.toggle("hidden",hidden);
-  $("sidebarToggle").textContent=hidden?"Show upload panel":"Hide upload panel";
+  var mobile=window.matchMedia("(max-width:760px)").matches;
+  $("sidebarToggle").textContent=mobile?(hidden?"Upload":"Hide upload"):
+    (hidden?"Show upload panel":"Hide upload panel");
   $("sidebarToggle").setAttribute("aria-pressed",hidden);
+  $("customizeBtn").textContent=mobile?"Customize":"Customize verses";
 }
 $("sidebarToggle").onclick=function(){setSidebar(!settings.sidebarHidden);};
+window.addEventListener("resize",function(){setSidebar(settings.sidebarHidden);});
+$("versesBtn").onclick=function(){renderVerseList();renderPins();$("versesDialog").showModal();};
+$("versesClose").onclick=function(){$("versesDialog").close();};
 $("hideSidebar2").onclick=function(){setSidebar(true);};
+var docInputTimer=null;
 $("docText").addEventListener("input",function(){
-  doc.text=this.value;saveDoc();render();});
+  doc.text=this.value;saveDoc();setFetchStatus("");render();
+  clearTimeout(docInputTimer);
+  docInputTimer=setTimeout(autoFetch,800);});
 $("fileInput").addEventListener("change",function(){handleFile(this.files[0]);});
 document.addEventListener("dragover",function(e){e.preventDefault();});
 document.addEventListener("drop",function(e){e.preventDefault();
@@ -754,6 +794,7 @@ $("loadMinistry").onclick=function(){setDocument(VI.MINISTRY_EXAMPLE,"Ministry e
 $("placement").value=settings.placement;
 $("placement").onchange=function(){settings.placement=this.value;saveSettings();render();};
 $("fetchBtn").onclick=fetchVerses;
+$("fetchBtn2").onclick=fetchVerses;
 $("tabPreview").onclick=function(){view="preview";render();};
 $("tabResult").onclick=function(){view="result";render();};
 $("reviewBtn").onclick=openReview;
@@ -765,7 +806,7 @@ $("settingsClose").onclick=function(){$("settingsDialog").close();};
 $("refDialogClose").onclick=function(){$("refDialog").close();};
 $("copyBtn").onclick=function(){
   var out=renderDocument("result");
-  function done(){$("fetchStatus").textContent="Copied clean result.";}
+  function done(){setFetchStatus("Copied clean result.");}
   if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){
     navigator.clipboard.write([new ClipboardItem({
       "text/html":new Blob([exportHTML()],{type:"text/html"}),
@@ -808,8 +849,9 @@ var picker=$("versionPicker");
 picker.innerHTML=TRANSLATIONS.map(function(t){
   return "<option value=\""+t.code+"\">"+esc(t.name)+"</option>";}).join("");
 picker.value=settings.version;
-picker.onchange=function(){settings.version=this.value;verseTexts={};saveSettings();render();};
+picker.onchange=function(){settings.version=this.value;verseTexts={};saveSettings();setFetchStatus("");render();autoFetch();};
 $("docText").value=doc.text;
 setSidebar(!!settings.sidebarHidden&&!!doc.text.trim());
 render();
+autoFetch();
 })();

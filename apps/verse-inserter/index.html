@@ -84,6 +84,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     <select id="versionPicker" aria-label="Bible version"></select>
   </label>
   <button id="reviewBtn">Review <span id="reviewCount"></span></button>
+  <button id="versesBtn">Verses</button>
   <button id="customizeBtn">Customize verses</button>
   <button id="settingsBtn">Settings</button>
 </header>
@@ -135,11 +136,23 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     <button id="dlTxt">Download .txt</button>
     <button id="dlHtml">Download .html</button>
   </div>
+  <div class="row" id="fetchBar" style="margin-bottom:.8rem">
+    <button id="fetchBtn2" class="primary">Fetch verses</button>
+    <span class="muted" id="fetchStatus2"></span>
+  </div>
   <div class="banner" id="banner"></div>
   <div class="sheet" id="sheet"></div>
   <p class="muted">Preview is the debug/decide surface: tap a highlight to turn it off, correct it, or pin the book/chapter context. Select missed text in the preview to add it as a verse. The clean result has no highlighting.</p>
 </main>
 </div>
+
+<dialog id="versesDialog">
+  <h2>Verses <span class="muted" id="verseListCount2"></span></h2>
+  <div class="row" id="verseFilters2"></div>
+  <div id="verseList2"></div>
+  <div id="pinList2"></div>
+  <div class="row"><button id="versesClose">Close</button></div>
+</dialog>
 
 <dialog id="reviewDialog">
   <h2>Review</h2>
@@ -179,7 +192,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v2">
+<script id="acswebapps-updater" data-version="verse-inserter-v3">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
