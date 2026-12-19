@@ -1,6 +1,6 @@
 // Offline cache for this app. Bump VERSION whenever app files change,
 // and update the acswebapps-updater data-version in index.html to match.
-var VERSION = "live-verses-v5";
+var VERSION = "live-verses-v6";
 var FILES = ["./", "index.html", "style.css", "detector.js", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {

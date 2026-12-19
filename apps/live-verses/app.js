@@ -237,14 +237,23 @@ function startListening(){
   if(interim)prevInterim={text:interim,at:nowI};
   detectInterim(annotated);renderCaptions(interim);};
  recognition.onerror=function(e){
-  if(e.error==="not-allowed"||e.error==="service-not-allowed")
-   setStatus("Microphone permission was denied. Allow mic access and try again.",false);
+  /* Fatal errors: stop instead of letting onend auto-restart into a loop
+     that overwrites the message and hammers the speech service. */
+  var fatal={
+   "network":"Couldn't reach the browser's speech service. Live transcription needs an internet connection and Chrome or Edge — Brave and Firefox don't provide a speech service, and a VPN/firewall can block it. Check your connection and try again, or paste/type below.",
+   "not-allowed":"Microphone permission was denied. Allow mic access for this site and try again.",
+   "service-not-allowed":"Speech recognition is blocked for this site/browser. Allow mic access and try again in Chrome or Edge, or paste/type below.",
+   "audio-capture":"No microphone was found. Connect or enable a mic, check your system sound settings, and try again.",
+   "language-not-supported":"The selected recognition language isn't supported by this browser. Pick another language in Settings and try again."};
+  if(fatal[e.error]){listening=false;recognition._fatal=true;
+   $("listenBtn").textContent="🎙 Start listening";$("listenBtn").classList.remove("listening");
+   setStatus(fatal[e.error],false);}
   else if(e.error!=="no-speech"&&e.error!=="aborted")
    setStatus("Recognition error: "+e.error,false);};
  recognition.onend=function(){
   if(listening){try{recognition.start();}catch(_){}} /* keep rolling */
-  else setStatus("Stopped.",false);};
- try{recognition.start();listening=true;startedAt=startedAt||Date.now();
+  else if(!recognition._fatal)setStatus("Stopped.",false);};
+ try{recognition._fatal=false;recognition.start();listening=true;startedAt=startedAt||Date.now();
   $("listenBtn").textContent="■ Stop listening";$("listenBtn").classList.add("listening");
   setStatus("Listening… speak a reference like “Romans eight twenty eight.”",true);
   listMics();
