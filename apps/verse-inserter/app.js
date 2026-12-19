@@ -657,7 +657,7 @@ function renderVerseList(){
     Array.prototype.forEach.call($(ids[1]).querySelectorAll("button"),function(b){
       b.onclick=function(){
         var r=detected.refs.filter(function(x){return x.id===b.dataset.id;})[0];
-        if(b.dataset.act==="toggle")toggleRef(r);else openRefDialog(r);};});
+        if(b.dataset.act==="toggle")toggleRef(r);else openRefDialog(r,null,b.getBoundingClientRect());};});
   });
 }
 function renderPins(){
@@ -1161,7 +1161,23 @@ function refStatusText(r){
   if(decision(r).confirmed)bits.push("confirmed");
   return bits.join(" · ");
 }
-function openRefSheet(r){
+var lastRefAnchor=null;
+function showRefDialog(){
+  var dlg=$("refDialog");
+  var mobile=window.matchMedia("(max-width:760px)").matches;
+  if(mobile||!lastRefAnchor){dlg.classList.remove("anchored");dlg.style.left="";dlg.style.top="";}
+  else dlg.classList.add("anchored");
+  if(!dlg.open)dlg.showModal();
+  if(!mobile&&lastRefAnchor){
+    var w=dlg.offsetWidth,h=dlg.offsetHeight,r=lastRefAnchor;
+    var left=Math.max(12,Math.min(r.left,window.innerWidth-w-12));
+    var top=r.bottom+8;
+    if(top+h>window.innerHeight-12)top=r.top-h-8;
+    top=Math.max(12,Math.min(top,window.innerHeight-h-12));
+    dlg.style.left=left+"px";dlg.style.top=top+"px";
+  }
+}
+function openRefSheet(r,anchor){if(anchor)lastRefAnchor=anchor;
   $("refDialogTitle").textContent=r.unresolved?"Unresolved reference":
     VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full");
   var flagged=reviewItems().some(function(i){return i.ref===r&&!i.decided;});
@@ -1175,7 +1191,7 @@ function openRefSheet(r){
     "<button id=\"rsPin\">Pin context here…</button>"+
     (flagged?"<button id=\"rsReview\">Review this…</button>":"")+
     "</div>";
-  if(!$("refDialog").open)$("refDialog").showModal();
+  showRefDialog();
   $("rsToggle").onclick=function(){$("refDialog").close();toggleRef(r);
     setFetchStatus((isOff(r)?"Turned off ":"Turned on ")+
       VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"abbr")+".");};
@@ -1185,7 +1201,7 @@ function openRefSheet(r){
   if(rv)rv.onclick=function(){$("refDialog").close();openReview();};
   $("rsToggle").focus({preventScroll:true});
 }
-function openRefDialog(r,mode){
+function openRefDialog(r,mode,anchor){if(anchor)lastRefAnchor=anchor;
   if(mode!=="correct"){openRefSheet(r);return;}
   $("refDialogTitle").textContent=r.unresolved?"Set book and chapter":
     "Correct "+VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full");
@@ -1208,7 +1224,7 @@ function openRefDialog(r,mode){
     "<button id=\"rdBack\">Back</button>"+
     "<button id=\"rdToggle\">"+(isOff(r)?"Turn on":"Turn off")+"</button>"+
     "<button id=\"rdPinOnly\">Pin context here…</button></div>";
-  if(!$("refDialog").open)$("refDialog").showModal();
+  showRefDialog();
   wireBookPicker("rd",r.book||0,r.start);
   Array.prototype.forEach.call($("refDialogBody").querySelectorAll("[data-long]"),function(b){
     b.onclick=function(){doc.decisions[r.id]=doc.decisions[r.id]||{};
@@ -1233,7 +1249,7 @@ function openRefDialog(r,mode){
   };
   var s=$("rdSearch");if(s&&window.matchMedia("(min-width:761px)").matches)s.focus({preventScroll:true});
 }
-function openPinDialog(offset,book,chapter,mode){
+function openPinDialog(offset,book,chapter,mode,anchor){if(anchor)lastRefAnchor=anchor;
   if(mode!=="change"){
     $("refDialogTitle").textContent="Context here";
     $("refDialogBody").innerHTML=
@@ -1245,7 +1261,7 @@ function openPinDialog(offset,book,chapter,mode){
       "<button class=\"primary\" id=\"pinHere\">Pin this context</button>"+
       "<button id=\"pinChange\">Change book / chapter…</button>"+
       "<button id=\"pinReset\">Reset context here</button></div>";
-    if(!$("refDialog").open)$("refDialog").showModal();
+    showRefDialog();
     $("pinHere").onclick=function(){
       doc.pins.push({offset:offset,book:book,chapter:chapter||null});
       saveDoc();$("refDialog").close();render();
@@ -1267,7 +1283,7 @@ function openPinDialog(offset,book,chapter,mode){
     "<div class=\"row\"><button class=\"primary\" id=\"pinSave\">Pin context</button>"+
     "<button id=\"pinBack\">Back</button>"+
     "<button id=\"pinReset\">Reset context here</button></div>";
-  if(!$("refDialog").open)$("refDialog").showModal();
+  showRefDialog();
   wireBookPicker("pin",book||0,offset);
   $("pinBack").onclick=function(){openPinDialog(offset,book,chapter);};
   $("pinSave").onclick=function(){
@@ -1568,8 +1584,26 @@ function openCleanView(){
   var origShow=HTMLDialogElement.prototype.showModal;
   HTMLDialogElement.prototype.showModal=function(){
     if(document.activeElement&&document.activeElement!==document.body)openers.set(this,document.activeElement);
-    return origShow.call(this);
+    this.scrollTop=0;
+    var out=origShow.call(this);
+    this.setAttribute("tabindex","-1");
+    try{this.focus({preventScroll:true});}catch(_){}
+    fitDialog(this);
+    return out;
   };
+  function fitDialog(dlg){
+    if(!dlg.open)return;
+    var vv=window.visualViewport;
+    if(vv&&window.matchMedia("(max-width:760px)").matches){
+      dlg.style.maxHeight=Math.round(vv.height*0.94)+"px";
+      dlg.style.bottom=Math.max(0,Math.round(window.innerHeight-vv.height-vv.offsetTop))+"px";
+    }else{dlg.style.maxHeight="";dlg.style.bottom="";}
+  }
+  if(window.visualViewport){
+    var fitAll=function(){document.querySelectorAll("dialog[open]").forEach(fitDialog);};
+    window.visualViewport.addEventListener("resize",fitAll);
+    window.visualViewport.addEventListener("scroll",fitAll);
+  }
   document.querySelectorAll("dialog").forEach(function(dlg){
     var x=document.createElement("button");
     x.type="button";x.className="panel-x";x.textContent="\u00d7";
@@ -1701,12 +1735,12 @@ $("sheet").addEventListener("click",function(e){
   var mark=e.target.closest("mark.ref");
   if(mark&&view==="preview"){
     var r=detected.refs.filter(function(x){return x.id===mark.dataset.ref;})[0];
-    if(r)openRefDialog(r);return;
+    if(r)openRefDialog(r,null,mark.getBoundingClientRect());return;
   }
   var mn=e.target.closest(".mention");
   if(mn&&view==="preview"){
     var m=detected.mentions.filter(function(x){return x.start===+mn.dataset.mention;})[0];
-    if(m)openPinDialog(m.start,m.book,m.chapter);
+    if(m)openPinDialog(m.start,m.book,m.chapter,null,mn.getBoundingClientRect());
   }
 });
 $("sheet").addEventListener("keydown",function(e){
@@ -1726,7 +1760,7 @@ $("sheet").addEventListener("mouseup",function(){
     book:guess?guess.book:42,chapter:guess?guess.chapter:1,
     verseStart:guess?guess.verseStart:1,verseEnd:guess?guess.verseEnd:1,
     inferred:false,flags:[],asWritten:text,para:0};
-  doc.manual.push(manual);saveDoc();render();openRefSheet(manual);
+  doc.manual.push(manual);saveDoc();render();openRefSheet(manual,sel.rangeCount?sel.getRangeAt(0).getBoundingClientRect():null);
   setFetchStatus("Added \u201c"+text+"\u201d as a reference — turn it off in its actions if that was wrong.");
 });
 var picker=$("versionPicker");
