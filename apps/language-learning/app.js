@@ -199,6 +199,125 @@
     };
   }
 
+  // ---- Parallel reading ----
+  var parSel = -1, parRevealed = {}, parPasteOpen = false;
+  function parPortions() {
+    var custom = store.get("parCustom:" + lang, []);
+    return (window.PARALLEL_DATA[lang] || []).concat(custom);
+  }
+  function parDone() { return store.get("parDone:" + lang, {}); }
+  function viewParallel(el) {
+    var d = DATA[lang], portions = parPortions();
+    var curId = store.get("parId:" + lang, portions[0] && portions[0].id);
+    var portion = portions.filter(function (p) { return p.id === curId; })[0] || portions[0];
+    var hideEn = store.get("parHideEn", false);
+    var done = parDone(), doneHere = done[portion.id] || [];
+    var totalAll = portions.reduce(function (n, p) { return n + p.sentences.length; }, 0);
+    var doneAll = portions.reduce(function (n, p) { return n + (done[p.id] || []).length; }, 0);
+    var glossMap = {};
+    d.words.forEach(function (w) { glossMap[w.w.toLowerCase()] = w; });
+    function wordBtns(text) {
+      if (lang === "zh") return text.split("").map(function (ch) {
+        return /[\u4e00-\u9fff]/.test(ch) ? '<button data-ptok="' + esc(ch) + '">' + esc(ch) + "</button>" : esc(ch);
+      }).join("");
+      return text.split(/(\s+)/).map(function (tok) {
+        if (!tok.trim()) return tok;
+        var clean = tok.replace(/[.,;:!?¿¡"'()«»。、]/g, "");
+        return '<button data-ptok="' + esc(clean) + '">' + esc(tok) + "</button>";
+      }).join("");
+    }
+    el.innerHTML = '<div class="panel"><h2>Parallel reading — ' + esc(d.name) + "</h2>" +
+      '<p class="muted">Same portion in English and ' + esc(d.name) + ', sentence by sentence. Tap a sentence to highlight both sides, tap a word for its gloss, listen and shadow each sentence. Hide English to quiz yourself, then tap to reveal.</p>' +
+      '<div class="row">' + portions.map(function (p) {
+        var pd = (done[p.id] || []).length;
+        return '<button data-portion="' + esc(p.id) + '" aria-pressed="' + (p.id === portion.id) + '">' + esc(p.title) +
+          (p.ref ? " · " + esc(p.ref) : "") + ' <span class="muted">' + pd + "/" + p.sentences.length + "</span></button>";
+      }).join("") + "</div>" +
+      '<div class="row" style="margin-top:10px"><button id="parHideBtn" aria-pressed="' + hideEn + '">' + (hideEn ? "👁 Show English" : "🙈 Hide English (quiz)") + "</button>" +
+      '<button id="parTranslitBtn" aria-pressed="' + showTranslit + '">Transliteration</button>' +
+      '<button id="parPlayAll">▶ Listen &amp; shadow all</button>' +
+      '<button id="parPasteBtn">✎ Paste my own portion</button>' +
+      (portion.custom ? '<button id="parDelete">Delete this portion</button>' : "") + "</div>" +
+      '<p class="muted">Progress: ' + doneHere.length + "/" + portion.sentences.length + " sentences here · " + doneAll + "/" + totalAll + " in " + esc(d.name) + "</p>" +
+      '<div class="progress"><i style="width:' + E.parallelProgress(doneHere.length, portion.sentences.length) + '%"></i></div>' +
+      '<div id="parPaste" ' + (parPasteOpen ? "" : "hidden") + '><h3>Paste your own parallel portion</h3>' +
+      '<p class="muted">Paste the same ministry/Bible portion in English and in ' + esc(d.name) + ' — sentences are aligned in order automatically. Best when both sides have the same number of sentences. Stored only on this device.</p>' +
+      '<label class="chk">Title <input id="parTitle" type="text" placeholder="My portion" style="flex:1"></label>' +
+      '<label>English<textarea id="parEn" rows="5" placeholder="Paste English here…"></textarea></label>' +
+      '<label>' + esc(d.name) + '<textarea id="parTg" rows="5" placeholder="Paste translation here…"></textarea></label>' +
+      '<div class="row"><button class="primary" id="parSave">Align &amp; save</button><span class="muted" id="parPasteMsg"></span></div></div>' +
+      '<div id="parGloss" class="muted" style="margin:10px 0" role="status"></div>' +
+      portion.sentences.map(function (s, i) {
+        var isDone = doneHere.indexOf(i) >= 0, revealed = !hideEn || parRevealed[portion.id + ":" + i];
+        return '<div class="par-row' + (i === parSel ? " sel" : "") + '" data-row="' + i + '">' +
+          '<div class="par-en">' + (revealed ? esc(s.en) : '<button data-reveal="' + i + '">Tap to reveal English</button>') + "</div>" +
+          '<div class="par-tg"><div class="text"' + (lang === "he" ? ' dir="rtl"' : "") + ">" + wordBtns(s.text) + "</div>" +
+          (showTranslit && s.t ? '<div class="translit">' + esc(s.t) + "</div>" : "") +
+          '<div class="row"><button data-psay="' + i + '">🔊 Listen &amp; shadow</button>' +
+          '<button data-pdone="' + i + '" aria-pressed="' + isDone + '">' + (isDone ? "✓ Done" : "Mark done") + "</button></div></div></div>";
+      }).join("") + "</div>";
+    Array.prototype.forEach.call(el.querySelectorAll("[data-portion]"), function (b) {
+      b.onclick = function () { store.set("parId:" + lang, b.dataset.portion); parSel = -1; render(); };
+    });
+    $("parHideBtn").onclick = function () { store.set("parHideEn", !hideEn); parRevealed = {}; render(); };
+    $("parTranslitBtn").onclick = function () { showTranslit = !showTranslit; store.set("translit", showTranslit); render(); };
+    $("parPlayAll").onclick = function () {
+      markDay();
+      if (!("speechSynthesis" in window)) { speak(portion.sentences[0].text, lang); return; }
+      speechSynthesis.cancel();
+      portion.sentences.forEach(function (s) {
+        var u = new SpeechSynthesisUtterance(s.text);
+        u.lang = TTS[lang]; u.rate = rate;
+        var v = speechSynthesis.getVoices().filter(function (x) { return x.lang && x.lang.toLowerCase().indexOf(TTS[lang].slice(0, 2)) === 0; })[0];
+        if (v) u.voice = v;
+        speechSynthesis.speak(u); // queued: shadow sentence by sentence
+      });
+    };
+    $("parPasteBtn").onclick = function () { parPasteOpen = !parPasteOpen; render(); };
+    var del = $("parDelete");
+    if (del) del.onclick = function () {
+      store.set("parCustom:" + lang, store.get("parCustom:" + lang, []).filter(function (p) { return p.id !== portion.id; }));
+      store.set("parId:" + lang, portions[0].id); render();
+    };
+    var save = $("parSave");
+    if (save) save.onclick = function () {
+      var rows = E.alignSentences($("parEn").value, $("parTg").value);
+      if (!rows.length || !rows.some(function (r) { return r.en && r.text; })) {
+        $("parPasteMsg").textContent = "Paste both sides first."; return;
+      }
+      var custom = store.get("parCustom:" + lang, []);
+      var p = { id: "custom-" + Date.now(), title: $("parTitle").value.trim() || "My portion", kind: "custom", custom: true, sentences: rows };
+      custom.push(p); store.set("parCustom:" + lang, custom);
+      store.set("parId:" + lang, p.id); parPasteOpen = false; parSel = -1; markDay(); render();
+    };
+    Array.prototype.forEach.call(el.querySelectorAll("[data-row]"), function (row) {
+      row.onclick = function (e) {
+        if (e.target.closest("button")) return;
+        parSel = +row.dataset.row; render();
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-reveal]"), function (b) {
+      b.onclick = function () { parRevealed[portion.id + ":" + b.dataset.reveal] = true; parSel = +b.dataset.reveal; render(); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-ptok]"), function (b) {
+      b.onclick = function () {
+        var w = glossMap[b.dataset.ptok.toLowerCase()];
+        $("parGloss").textContent = w ? w.w + " · " + w.t + " — " + w.g : b.dataset.ptok + " — not in starter pack yet; compare with the English sentence.";
+        speak(b.dataset.ptok, lang);
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-psay]"), function (b) {
+      b.onclick = function () { parSel = +b.dataset.psay; speak(portion.sentences[parSel].text, lang); markDay(); render(); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-pdone]"), function (b) {
+      b.onclick = function () {
+        var i = +b.dataset.pdone, all = parDone(), list = all[portion.id] || [];
+        all[portion.id] = list.indexOf(i) >= 0 ? list.filter(function (x) { return x !== i; }) : list.concat([i]);
+        store.set("parDone:" + lang, all); markDay(); render();
+      };
+    });
+  }
+
   // ---- Plan / settings ----
   function viewPlan(el) {
     el.innerHTML = '<div class="panel"><h2>Plan</h2>' +
@@ -227,7 +346,7 @@
     renderLangs();
     Array.prototype.forEach.call($("tabs").children, function (b) { b.setAttribute("aria-pressed", b.dataset.tab === tab); });
     var el = $("view");
-    ({ today: viewToday, alphabet: viewAlphabet, reading: viewReading, listen: viewListen, plan: viewPlan })[tab](el);
+    ({ today: viewToday, alphabet: viewAlphabet, reading: viewReading, parallel: viewParallel, listen: viewListen, plan: viewPlan })[tab](el);
   }
   Array.prototype.forEach.call($("tabs").children, function (b) {
     b.onclick = function () { tab = b.dataset.tab; render(); };

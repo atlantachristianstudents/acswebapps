@@ -56,7 +56,27 @@
     while (days[key(d)]) { n++; d = new Date(d - DAY); }
     return n;
   }
-  var api = { DAY: DAY, newCard: newCard, review: review, isDue: isDue, isKnown: isKnown, buildQueue: buildQueue, shuffle: shuffle, choices: choices, streak: streak };
+  // Parallel reading: split pasted text into sentences (Latin + CJK
+  // punctuation, newlines as boundaries) and align two versions by order.
+  function splitSentences(text) {
+    var out = [];
+    String(text || "").split(/\n+/).forEach(function (para) {
+      var parts = para.match(/[^.!?。！？…]+[.!?。！？…]+["'”’»)]*|[^.!?。！？…]+$/g) || [];
+      parts.forEach(function (p) { p = p.trim(); if (p) out.push(p); });
+    });
+    return out;
+  }
+  function alignSentences(enText, targetText) {
+    var en = splitSentences(enText), tg = splitSentences(targetText), rows = [];
+    for (var i = 0; i < Math.max(en.length, tg.length); i++)
+      rows.push({ en: en[i] || "", text: tg[i] || "", t: "" });
+    return rows;
+  }
+  function parallelProgress(doneCount, total) {
+    if (!total) return 0;
+    return Math.max(0, Math.min(100, Math.round(100 * doneCount / total)));
+  }
+  var api = { DAY: DAY, newCard: newCard, review: review, isDue: isDue, isKnown: isKnown, buildQueue: buildQueue, shuffle: shuffle, choices: choices, streak: streak, splitSentences: splitSentences, alignSentences: alignSentences, parallelProgress: parallelProgress };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.LangEngine = api;
 })(typeof window !== "undefined" ? window : globalThis);

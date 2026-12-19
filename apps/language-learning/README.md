@@ -10,6 +10,12 @@ Greek and Hebrew (reading the Bible), Korean, Chinese, Spanish, French and Germa
   Spanish/French/German letters, accents and umlauts/ß; tap to hear examples, letter quiz.
 - **Reading** — graded church-life phrases/verse fragments, tap a word for
   its gloss, listen and shadow, translation toggle.
+- **Parallel** — same ministry/Bible portion side by side in English and
+  the target language, sentence-aligned: tap a sentence to highlight both
+  sides, tap a word for its gloss, transliteration toggle, listen/shadow
+  per sentence or all, hide-English quiz mode, per-sentence progress.
+  Paste your own parallel portion (English + translation) and sentences
+  align automatically; stored only on this device.
 - **Listening** — hear a word, choose the meaning (browser text-to-speech;
   voice availability varies by device/language).
 - **Plan & settings** — sequenced curriculum (one Bible + one spoken
@@ -26,4 +32,6 @@ this browser (localStorage). Works offline after first load.
 - `index.html`, `style.css`, `app.js` — UI
 - `engine.js` — pure SM-2/queue/quiz engine (unit-tested)
 - `data.js` — bundled starter packs for all seven languages
-- `sw.js` — offline cache (`language-learning-v1`)
+- `parallel.js` — parallel-reading portions (original ministry-style +
+  public-domain verse fragments; no copyrighted LSM/RcV text)
+- `sw.js` — offline cache (`language-learning-v2`)

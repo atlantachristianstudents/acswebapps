@@ -27,3 +27,9 @@ details.acswebapps-help{position:fixed;right:12px;bottom:12px;z-index:30;backgro
 details.acswebapps-help summary{cursor:pointer;font-weight:700;min-height:32px}
 label.chk{display:flex;gap:8px;align-items:center;min-height:44px}
 @media(max-width:560px){.big{font-size:2.1rem}.grades{grid-template-columns:repeat(2,1fr)}}
+.par-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:10px 0;cursor:pointer}
+.par-row.sel{outline:3px solid var(--accent);background:var(--chip)}
+.par-en{font-size:1.05rem}.par-tg .text{font-size:1.3rem}
+.par-tg .text button{min-height:36px;padding:2px 8px;margin:2px;border-radius:8px;font-size:1.15rem}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:10px;margin:6px 0 12px}
+@media(max-width:640px){.par-row{grid-template-columns:1fr}}
