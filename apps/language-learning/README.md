@@ -1,13 +1,13 @@
 # Language Learning
 
-Learn six languages for Bible reading and Christian church life, offline:
-Greek and Hebrew (reading the Bible), Korean, Chinese, Spanish and French
+Learn seven languages for Bible reading and Christian church life, offline:
+Greek and Hebrew (reading the Bible), Korean, Chinese, Spanish, French and German
 (speaking/listening with brothers and sisters).
 
 - **Today** — spaced-repetition flashcards (SM-2, recall first then grade),
   daily new-word cap, streak and known-word progress per language.
 - **Alphabet** — Greek, Hebrew (with final forms), Hangul, pinyin + tones,
-  Spanish/French letters and accents; tap to hear examples, letter quiz.
+  Spanish/French/German letters, accents and umlauts/ß; tap to hear examples, letter quiz.
 - **Reading** — graded church-life phrases/verse fragments, tap a word for
   its gloss, listen and shadow, translation toggle.
 - **Listening** — hear a word, choose the meaning (browser text-to-speech;
@@ -25,5 +25,5 @@ this browser (localStorage). Works offline after first load.
 ## Files
 - `index.html`, `style.css`, `app.js` — UI
 - `engine.js` — pure SM-2/queue/quiz engine (unit-tested)
-- `data.js` — bundled starter packs for all six languages
+- `data.js` — bundled starter packs for all seven languages
 - `sw.js` — offline cache (`language-learning-v1`)

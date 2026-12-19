@@ -195,7 +195,7 @@ window.APPS = [
   {
     id: "language-learning",
     name: "Language Learning",
-    description: "Learn Greek, Hebrew, Korean, Chinese, Spanish and French for Bible reading and church life: alphabet, spaced-repetition words, graded reading and listening. Works offline.",
+    description: "Learn Greek, Hebrew, Korean, Chinese, Spanish, French and German for Bible reading and church life: alphabet, spaced-repetition words, graded reading and listening. Works offline.",
     icon: "🌐",
     iconUrl: "apps/language-learning/icons/icon.svg",
     tags: ["Study", "Reading", "Tools"],

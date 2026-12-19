@@ -1,8 +1,8 @@
 (function () {
   "use strict";
   var E = window.LangEngine, DATA = window.LANG_DATA;
-  var ORDER = ["el", "he", "ko", "zh", "es", "fr"];
-  var TTS = { el: "el-GR", he: "he-IL", ko: "ko-KR", zh: "zh-CN", es: "es-ES", fr: "fr-FR" };
+  var ORDER = ["el", "he", "ko", "zh", "es", "fr", "de"];
+  var TTS = { el: "el-GR", he: "he-IL", ko: "ko-KR", zh: "zh-CN", es: "es-ES", fr: "fr-FR", de: "de-DE" };
   var store = {
     get: function (k, d) { try { var v = JSON.parse(localStorage.getItem("lang-learn:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set: function (k, v) { try { localStorage.setItem("lang-learn:" + k, JSON.stringify(v)); } catch (e) {} }
@@ -202,7 +202,7 @@
   // ---- Plan / settings ----
   function viewPlan(el) {
     el.innerHTML = '<div class="panel"><h2>Plan</h2>' +
-      "<p><b>One Bible language + one spoken language active.</b> Phase 1: Greek + Spanish. Phase 2: Hebrew (+Greek reading) + Korean. Phase 3: Chinese. Phase 4: French (fast after Spanish). Swap the spoken slot for whoever you're actually around in church life.</p>" +
+      "<p><b>One Bible language + one spoken language active.</b> Phase 1: Greek + Spanish. Phase 2: Hebrew (+Greek reading) + Korean. Phase 3: Chinese. Phase 4: French (fast after Spanish), then German (Germanic — cognates with English, cases/word order are the climb). Swap the spoken slot for whoever you're actually around in church life.</p>" +
       "<p class=\"muted\">Daily: alphabet until fluent, 10 new words + reviews (SRS), one reading line listened + shadowed, one listening quiz round. ~15 min per active language.</p>" +
       "<h3>Settings</h3><p>Active languages:</p>" +
       ORDER.map(function (c) {
