@@ -63,8 +63,8 @@ padding:.05rem .55rem;font-size:.78rem;margin-right:.3rem;color:var(--muted)}
 .preset.selected{border-color:var(--accent)}
 .preset h4{margin:.1rem 0 .5rem;font-size:.9rem}
 .preset .verse-block{margin-left:.4em;font-size:.88em}
-dialog{border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);
-max-width:min(860px,94vw);width:860px;max-height:90vh;overflow:auto;padding:1.2rem}
+dialog{position:fixed;inset:0;margin:auto;height:fit-content;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);
+max-width:min(860px,94vw);width:860px;max-height:min(90vh,90dvh);overflow:auto;overscroll-behavior:contain;padding:1.2rem}
 dialog::backdrop{background:#0008}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.2rem}
 #versesBtn{display:none}
@@ -97,7 +97,7 @@ aside{position:fixed;inset:0;z-index:30;width:100%;max-height:none;border-right:
 padding:1rem 1rem 84px;box-shadow:none}
 .grid2{grid-template-columns:1fr}
 .sheet{padding:1rem}
-dialog{width:94vw;max-width:94vw;padding:.9rem;max-height:92vh}
+dialog{width:100vw;max-width:100vw;inset:auto 0 0 0;margin:0;padding:.9rem;max-height:min(92vh,92dvh);border-radius:16px 16px 0 0}
 /* Design board: two compact columns, one sample passage per card */
 .board{grid-template-columns:1fr 1fr;gap:.5rem}
 .preset{padding:.5rem}
@@ -109,7 +109,7 @@ dialog{width:94vw;max-width:94vw;padding:.9rem;max-height:92vh}
 .acswebapps-help{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:1000;background:var(--bg,Canvas);border-radius:50%;display:inline-block;font:14px/1.5 system-ui,sans-serif;color:inherit}
 .acswebapps-help>summary{display:block;list-style:none;cursor:pointer;border:1px solid currentColor;border-radius:50%;width:32px;height:32px;line-height:30px;text-align:center;box-sizing:border-box}
 .acswebapps-help>summary::-webkit-details-marker{display:none}
-.acswebapps-help>nav{position:absolute;bottom:calc(100% + 8px);right:0;z-index:1000;width:260px;max-width:calc(100vw - 64px);box-sizing:border-box;padding:12px;border:1px solid currentColor;border-radius:8px;background:var(--bg,Canvas);color:inherit;white-space:normal;box-shadow:0 4px 16px #0002}
+.acswebapps-help>nav{position:absolute;bottom:calc(100% + 8px);right:0;z-index:1000;width:260px;max-width:calc(100vw - 64px);max-height:calc(100dvh - 96px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:12px;border:1px solid currentColor;border-radius:8px;background:var(--bg,Canvas);color:inherit;white-space:normal;box-shadow:0 4px 16px #0002}
 
 /* Guided tour coach marks */
 .tour{position:fixed;inset:0;z-index:2000}
@@ -117,7 +117,7 @@ dialog{width:94vw;max-width:94vw;padding:.9rem;max-height:92vh}
 box-shadow:0 0 0 9999px rgb(0 0 0/.55);pointer-events:none;transition:all .25s ease}
 .tour-pop{position:fixed;background:var(--surface);color:var(--text);
 border:1px solid var(--border);border-radius:16px;padding:1.1rem 1.2rem;
-box-shadow:0 12px 40px rgb(0 0 0/.35);max-height:calc(100vh - 24px);overflow:auto}
+box-shadow:0 12px 40px rgb(0 0 0/.35);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}
 .tour-pop h2{margin:.15rem 0 .5rem;font-size:1.1rem}
 .tour-pop p{margin:.4rem 0}
 .tour-count{color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;margin:0}
@@ -134,7 +134,7 @@ box-shadow:0 12px 40px rgb(0 0 0/.35);max-height:calc(100vh - 24px);overflow:aut
 
 /* Save as dropdown */
 .save-wrap{position:relative;display:inline-block}
-.save-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:var(--surface);
+.save-menu{position:fixed;z-index:60;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;background:var(--surface);
 border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 32px rgb(0 0 0/.22);
 padding:.4rem;display:flex;flex-direction:column;min-width:230px}
 .save-menu[hidden]{display:none}
@@ -206,7 +206,7 @@ dialog{scroll-padding-top:1rem}
 .abbr-details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
 
 /* Quick dismiss: visible x, 44px, top corner */
-dialog{position:relative}
+/* dialog stays position:fixed (viewport) so it opens where the user is, even scrolled down */
 .panel-x{position:absolute;top:.35rem;right:.35rem;width:44px;height:44px;min-height:44px;padding:0;font-size:1.35rem;line-height:1;border-radius:50%;z-index:5;background:var(--surface)}
 dialog>h2{padding-right:3rem}
 .tour-pop{padding-top:2.6rem}
@@ -216,3 +216,31 @@ dialog>h2{padding-right:3rem}
 .acswebapps-help>nav{padding-top:3rem}
 .tabs #cleanViewHeaderBtn{white-space:nowrap}
 @media(max-width:760px){.tabs{flex-wrap:wrap}.tabs #cleanViewHeaderBtn{flex:1}}
+@media(max-width:760px){#refDialog{width:100vw;max-width:100vw}}
+
+/* v22 mobile popup audit: dismiss always visible + reachable,
+   sheet anchored to visible viewport (incl. safe area / keyboard) */
+.panel-x{width:48px;height:48px;min-height:48px;font-size:1.5rem;
+border:1px solid var(--border);box-shadow:0 2px 10px rgb(0 0 0/.25)}
+dialog>.panel-x,.tour-pop>.panel-x,.acswebapps-help>nav>.panel-x{
+position:sticky;top:0;float:right;margin:-.4rem -.4rem .4rem .6rem}
+dialog>.row:last-child{position:sticky;bottom:-1.2rem;background:var(--surface);
+padding:.65rem 0 .2rem;border-top:1px solid var(--border);z-index:4}
+.acswebapps-help>summary{width:48px;height:48px;line-height:46px;font-size:18px}
+#sidebar .panel-x{width:48px;height:48px}
+.save-menu .panel-x{top:.25rem;right:.25rem}
+#refDialog.anchored{inset:auto;margin:0}
+@media(max-width:760px){
+dialog{left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;
+max-height:min(92vh,92dvh);padding:.9rem .9rem calc(.9rem + env(safe-area-inset-bottom));
+border-left:0;border-right:0;border-bottom:0}
+#refDialog{width:auto;max-width:none}
+dialog>.row:last-child{bottom:calc(-.9rem - env(safe-area-inset-bottom));
+padding-bottom:env(safe-area-inset-bottom)}
+dialog>.row:last-child button{flex:1;min-height:52px;font-weight:600}
+mark.ref,.mention{padding-top:.15em;padding-bottom:.15em}
+.acswebapps-help{right:max(14px,env(safe-area-inset-right));
+bottom:max(14px,env(safe-area-inset-bottom))}
+.acswebapps-help>nav{width:min(300px,calc(100vw - 28px))}
+.tour-pop{max-width:calc(100vw - 24px)}
+}
