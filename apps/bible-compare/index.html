@@ -348,7 +348,7 @@
 
 <details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Bible Compare is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
-<script id="acswebapps-updater" data-version="bible-compare-v8">
+<script id="acswebapps-updater" data-version="bible-compare-v9">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
@@ -641,7 +641,7 @@
         var tx = db.transaction('data', 'readwrite');
         tx.objectStore('data').put(value, key);
         tx.oncomplete = function () { db.close(); resolve(); };
-        tx.onerror = function () { db.close(); reject(tx.error); };
+        tx.onerror = tx.onabort = function () { db.close(); reject(tx.error); };
       });
     });
   }
@@ -666,11 +666,13 @@
     });
   }
 
-  // ---------- RcV loading (IndexedDB first, 15-day TTL, localStorage backup) ----------
+  // ---------- RcV loading ----------
   function parseRcv(text) {
+    if (typeof text !== 'string') return null;
     var map = {};
     var lines = text.split(/\r?\n/);
     var pattern = /^([1-3]?\s?[A-Za-z .-]+?)\s+(\d+):(\d+)\s+(.*)$/;
+    var count = 0;
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i].trim();
       if (!line) continue;
@@ -678,10 +680,11 @@
       if (!m) return null;
       var book = BOOK_LOOKUP[norm(m[1])];
       if (book === undefined) return null;
-      map[book + ':' + m[2] + ':' + m[3]] = m[4];
+      var key = book + ':' + m[2] + ':' + m[3];
+      if (map[key] !== undefined) return null;
+      map[key] = m[4];
+      count++;
     }
-    var count = 0, key;
-    for (key in map) count++;
     return count === EXPECTED_VERSES ? map : null;
   }
 
@@ -697,39 +700,45 @@
     try { lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0; } catch (_) {}
     var expired = !lastFetch || Date.now() - lastFetch > FIFTEEN_DAYS;
 
-    return (forceRefresh ? Promise.resolve(null) : idbGet(RCV_KEY)).then(function (text) {
-      if (!text && !forceRefresh && !expired) {
-        try { text = localStorage.getItem('bible-compare-rcv-backup'); } catch (_) {}
+    function removeBackup() {
+      try { localStorage.removeItem('bible-compare-rcv-backup'); } catch (_) {}
+    }
+    function saveRcv(text) {
+      return idbPut(RCV_KEY, text).then(removeBackup);
+    }
+    function download() {
+      return fetchRcv().then(function (fresh) {
+        var parsed = parseRcv(fresh);
+        if (!parsed) throw new Error('The Recovery Version download looked incomplete or changed.');
+        return saveRcv(fresh).then(function () {
+          try { localStorage.setItem(FETCH_DATE_KEY, String(Date.now())); } catch (_) {}
+          return { parsed: parsed, saved: true };
+        }, function () { return { parsed: parsed, saved: false }; });
+      });
+    }
+
+    return idbGet(RCV_KEY).catch(function () { return null; }).then(function (text) {
+      var parsed = parseRcv(text);
+      if (parsed) {
+        removeBackup();
+        return parsed;
       }
-      var parse = function (raw) {
-        var parsed = parseRcv(raw);
-        if (!parsed) return null;
-        rcvText = parsed;
-        buildChapterCounts();
-        return true;
-      };
-      if (text && !forceRefresh && !expired) {
-        if (parse(text)) return false;
-        if (navigator.onLine === false) {
-          throw new Error('The stored Recovery Version text could not be read. Please reconnect and reopen the app.');
-        }
-      }
-      if (!text || forceRefresh || expired) {
-        return fetchRcv().then(function (fresh) {
-          if (!parse(fresh)) throw new Error('The Recovery Version download looked incomplete or changed.');
-          idbPut(RCV_KEY, fresh).catch(function () {});
-          try {
-            localStorage.setItem('bible-compare-rcv-backup', fresh);
-            localStorage.setItem(FETCH_DATE_KEY, String(Date.now()));
-          } catch (_) {}
-          return true;
+      try { text = localStorage.getItem('bible-compare-rcv-backup'); } catch (_) { text = null; }
+      parsed = parseRcv(text);
+      if (parsed) return saveRcv(text).catch(function () {}).then(function () { return parsed; });
+      return null;
+    }).then(function (parsed) {
+      if (forceRefresh || !parsed) {
+        return download().then(function (fresh) {
+          rcvText = fresh.parsed;
+          buildChapterCounts();
+          return fresh.saved;
         });
       }
-      return fetchRcv().then(function (fresh) {
-        if (!parse(fresh)) throw new Error('The Recovery Version download looked incomplete or changed.');
-        idbPut(RCV_KEY, fresh).catch(function () {});
-        return true;
-      });
+      rcvText = parsed;
+      buildChapterCounts();
+      if (expired && navigator.onLine !== false) download().catch(function () {});
+      return false;
     });
   }
 
@@ -758,7 +767,7 @@
     var entry = TRANSLATIONS.filter(function (t) { return t.code === code; })[0];
     if (!entry || code === 'rcv') return Promise.reject(new Error('Unknown translation.'));
     if (transData[code] && !force) return Promise.resolve(transData[code]);
-    return idbGet('trans:' + code).then(function (raw) {
+    return idbGet('trans:' + code).catch(function () { return null; }).then(function (raw) {
       if (raw && !force) {
         var stored = validateBooks(safeParse(raw));
         if (stored) { transData[code] = stored; return stored; }
@@ -1801,7 +1810,7 @@ function goTo(book, chapter, verse, verseEnd) {
 
   renderChips();
   setStatus('Loading the Recovery Version…');
-  loadStoredKeys().catch(function () {}).then(function () {
+  var restoreTranslations = loadStoredKeys().catch(function () {}).then(function () {
     refreshCurrentView();
     // Reload active translations that are already stored — instant, from
     // IndexedDB, with no network needed.
@@ -1811,14 +1820,14 @@ function goTo(book, chapter, verse, verseEnd) {
       return loadTranslation(code).then(function () { return true; }).catch(function () { return false; });
     }));
   }).then(function (restored) {
-    if (restored && restored.some(Boolean)) { setStatus(''); refreshCurrentView(); }
-    return loadRcv();
-  }).then(function (downloaded) {
+    if (restored && restored.some(Boolean)) refreshCurrentView();
+  });
+  loadRcv().then(function (saved) {
     setStatus('');
     refreshCurrentView();
     if (navigator.onLine !== false) {
-      if (downloaded) setStatus('The Recovery Version works offline.');
-      startAutoDownloads();
+      if (saved) setStatus('The Recovery Version works offline.');
+      restoreTranslations.then(startAutoDownloads);
     }
   }).catch(function (error) {
     setStatus((navigator.onLine === false
