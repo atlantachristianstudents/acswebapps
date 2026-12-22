@@ -92,18 +92,20 @@ nineteen:19,twenty:20,"twenty-one":21,"twenty-two":22,"twenty-three":23,"twenty-
 function numVal(s){ s=String(s).toLowerCase(); return /^\d+$/.test(s)?parseInt(s,10):(NUM_WORDS[s]||null); }
 var NUM_SRC="(?:\\d{1,3}|"+Object.keys(NUM_WORDS).sort(function(a,b){return b.length-a.length;}).join("|")+")";
 
-function refLabel(book,chapter,v1,v2,style,asWritten,partStart,partEnd){
+function refLabel(book,chapter,v1,v2,style,asWritten,partStart,partEnd,endChapter){
   if(style==="aswritten"&&asWritten) return asWritten;
   var name = style==="abbr" ? BOOKS[book][1] : BOOKS[book][0];
   if(v1==null) return name+" "+chapter;
   var s=name+" "+chapter+":"+v1+(partStart||"");
-  if(v2&&v2!==v1) s+="-"+v2+(partEnd||"");
+  if(endChapter&&endChapter!==chapter) s+="-"+endChapter+":"+v2+(partEnd||"");
+  else if(v2&&v2!==v1) s+="-"+v2+(partEnd||"");
   else if(partEnd&&partEnd!==partStart) s+="-"+v2+partEnd;
   return s;
 }
 function verseCount(r){
   if(r.wholeChapter) return r.chapterVerseCount||999;
   if(r.verseStart==null) return 999;
+  if(r.endChapter&&r.endChapter!==r.chapter) return r.endChapter<r.chapter?0:Infinity;
   return (r.verseEnd||r.verseStart)-r.verseStart+1;
 }
 
@@ -141,7 +143,7 @@ function detect(text, opts){
   function longFlag(r){
     var n=verseCount(r);
     var thr=r.wholeChapter?(opts.longChapter||4):(opts.longRange||5);
-    if(n>thr) r.flags.push({type:"long",reason:(r.wholeChapter?"Whole chapter":"Passage of "+n+" verses")+" is long — show all or none?"});
+    if(n>thr) r.flags.push({type:"long",reason:(r.wholeChapter?"Whole chapter":n===Infinity?"Passage across chapters":"Passage of "+n+" verses")+" is long — show all or none?"});
   }
   function contextAgeFlag(r){
     if(r.inferred&&ctx.para>=0&&r.para-ctx.para>=3)
@@ -486,7 +488,7 @@ function detect(text, opts){
   var seen={};
   refs=refs.filter(function(r){
     if(r.book==null||r.verseStart==null) return true;
-    var k=r.para+"|"+r.book+"|"+r.chapter+"|"+r.verseStart+"|"+r.verseEnd+"|"+(r.partStart||"")+"|"+(r.partEnd||"");
+    var k=r.para+"|"+r.book+"|"+r.chapter+"|"+r.verseStart+"|"+r.verseEnd+"|"+(r.endChapter||r.chapter)+"|"+(r.partStart||"")+"|"+(r.partEnd||"");
     var bareStyle=/^(verses?|vv?\.)/i.test(r.text.trim());
     if(seen[k]&&(bareStyle||seen[k]==="bare")) return false;
     if(!seen[k]) seen[k]=bareStyle?"bare":"full";

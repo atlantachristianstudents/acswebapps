@@ -148,7 +148,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="row" id="fetchBar" style="margin-bottom:.8rem">
     <span class="muted" id="fetchStatus2" role="status" aria-live="polite"></span>
   </div>
-  <div class="banner" id="banner"></div>
+  <div class="banner" id="banner" role="status"></div>
   <div class="sheet" id="sheet"></div>
   <p class="muted">Tap a highlight for its actions — turn it off, correct it, or pin the context. Select missed text to add it as a verse. The final result has no highlighting.</p>
 </main>
@@ -209,7 +209,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v26">
+<script id="acswebapps-updater" data-version="verse-inserter-v27">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
