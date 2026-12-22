@@ -45,6 +45,7 @@ var BOOKS = [
 ["3 John","3 John",["3John","3 Jn","III John","Third John","3rd John"]],
 ["Jude","Jude",["Jud"]],["Revelation","Rev.",["Re","Revelations"]]
 ];
+var CHAPTERS=[50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,16,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
 var SINGLE_CHAPTER = {31:1,57:1,63:1,64:1,65:1}; /* Obadiah, Philemon, 2/3 John, Jude (0-based approx check below) */
 SINGLE_CHAPTER = {}; [30,56,62,63,64].forEach(function(i){SINGLE_CHAPTER[i]=1;});
 var PERSON_NAMES = {5:1,7:1,17:1,39:1,42:1,56:1,58:1,64:1}; /* Joshua Ruth Job Mark John Titus James Jude */
@@ -72,6 +73,10 @@ function aliasPattern(a){
   /* allow optional periods after abbrev parts and flexible spacing: S.S. / S. S. / SS */
   return escRe(a).replace(/\\\./g,"\\.?").replace(/\s+/g,"\\s*") ;
 }
+var FULL_RE_SRC = "(?:" + BOOKS.map(function(b){
+  var n=b[0].replace(/^(1|2|3) /,"(?:$1|First|Second|Third) ");
+  return n.replace(/ /g,"\\s+");
+}).join("|") + ")";
 var BOOK_RE_SRC = "(?:" + ALIAS_LIST.map(aliasPattern).join("|") + ")";
 function bookIndexOf(name){
   var k=normName(name);
@@ -144,13 +149,100 @@ function detect(text, opts){
   }
 
 
+
+  /* ---- Document priors for bare refs (thematic book inference) ---- */
+  var paras=text.split(/\n\n+/);
+  var paraLevel=paras.map(function(t){
+    var mm=t.match(/^([ ]*)([IVX]{1,6}|[A-Z]|\d{1,3}|[a-z])\.\s/);
+    if(!mm) return -1;
+    return mm[1].length>=3?Math.min(3,Math.round(mm[1].length/3)):markerLevel(mm[2]+".");
+  });
+  var scripturePara=-1;
+  paras.forEach(function(t,i){ if(/Scripture Reading/i.test(t)) scripturePara=i; });
+  var explicitByPara=paras.map(function(t){
+    var out=[], mm, re2=new RegExp("\\b"+BOOK_RE_SRC+"\\.?\\s+(\\d{1,3}):(\\d{1,3})","gi");
+    while((mm=re2.exec(t))!==null){
+      var bp=mm[0].match(new RegExp("^"+BOOK_RE_SRC+"\\.?","i"));
+      var bi=bp?bookIndexOf(bp[0]):-1;
+      if(bi>=0) out.push({book:bi,chapter:+mm[1]});
+    }
+    return out;
+  });
+  var msgCounts={}, scriptureBooks=[];
+  explicitByPara.forEach(function(list,i){
+    list.forEach(function(e){
+      msgCounts[e.book]=(msgCounts[e.book]||0)+1;
+      if(i===scripturePara&&scriptureBooks.indexOf(e.book)<0) scriptureBooks.push(e.book);
+    });
+  });
+  function sectionRange(para){
+    var start=0,end=paras.length;
+    for(var i=para;i>=0;i--){ if(paraLevel[i]===0){start=i;break;} }
+    for(var j=para+1;j<paras.length;j++){ if(paraLevel[j]===0){end=j;break;} }
+    return [start,end];
+  }
+  function parentPara(para){
+    var lvl=paraLevel[para]; if(lvl<=0) return -1;
+    for(var i=para-1;i>=0;i--){ if(paraLevel[i]>=0&&paraLevel[i]<lvl) return i; }
+    return -1;
+  }
+  function resolveBare(chapter, para, wantChapter){
+    var scores={}, hints={};
+    var invalid={};
+    function add(book,score,hint){
+      if(book==null||book<0) return;
+      if(chapter!=null&&CHAPTERS[book]&&chapter>CHAPTERS[book]){invalid[book]=1;return;}
+      if(!(book in scores)||score>scores[book]) scores[book]=score;
+      else scores[book]+=score*0.35;
+      if(hint!=null&&!(book in hints)) hints[book]=hint;
+    }
+    if(ctx.book!=null){
+      var age=para-ctx.para;
+      var cs=age<=1?3.0:age===2?2.2:1.2;
+      if(age===0&&ctx.source&&ctx.source.indexOf('mention:')===0) cs=12;
+      if(ctx.para===scripturePara&&para>scripturePara+1) cs=0.6;
+      add(ctx.book,cs,ctx.chapter);
+    }
+    if(scriptureBooks.length){ add(scriptureBooks[0],3.0,null);
+      scriptureBooks.slice(1).forEach(function(b){add(b,0.7,null);}); }
+    Object.keys(msgCounts).forEach(function(b){
+      var c=msgCounts[b]; if(c>=8) add(+b,Math.min(2.6,c/12),null);
+    });
+    var sr=sectionRange(para), secCounts={}, secChapter={};
+    for(var i=sr[0];i<sr[1];i++){ if(i===para) continue;
+      explicitByPara[i].forEach(function(e){
+        secCounts[e.book]=(secCounts[e.book]||0)+1; secChapter[e.book]=e.chapter;
+      });
+    }
+    Object.keys(secCounts).forEach(function(b){
+      if(secCounts[b]>=2) add(+b,Math.min(3.6,secCounts[b]*0.6),secChapter[b]);
+    });
+    var pp=parentPara(para), guard=0;
+    while(pp>=0&&guard++<4){
+      var pc={};
+      explicitByPara[pp].forEach(function(e){ pc[e.book]=(pc[e.book]||0)+1;
+        add(e.book,guard===1?3.2:1.6,e.chapter); });
+      pp=parentPara(pp);
+    }
+    var best=null,bestScore=-1e9;
+    Object.keys(scores).forEach(function(b){
+      if(invalid[b]) return;
+      var sc=scores[b]+( +b===ctx.book?0.15:0);
+      if(sc>bestScore){bestScore=sc;best=+b;}
+    });
+    if(best==null||bestScore<=-50) return null;
+    return {book:best,chapter:wantChapter?(hints[best]!=null?hints[best]:ctx.chapter):chapter,
+      score:bestScore,ctxScore:(ctx.book!=null&&scores[ctx.book]!=null?scores[ctx.book]:-99),
+      ctxInvalid:(ctx.book!=null&&chapter!=null&&CHAPTERS[ctx.book]&&chapter>CHAPTERS[ctx.book])};
+  }
+
   /* Continuations after any ref: ", 18" / "; 5:3" / ", 9-10" same book.
      Must not swallow a numbered book ("; 1 Pet. 1:2" is a new full ref):
      a bare continuation number is followed by , ; . ) ] or : (not :digit)
      or a range. Chapter updates carry to later comma verses. */
   function addContinuations(book, chapter, end, paren){
-    var contRe=/^([,;]\s*)(\d{1,3})(?::(\d{1,3}))?([a-d])?(?:\s*[-–—]\s*(\d{1,3})([a-d])?)?(?=$|\s*[,;.)\]]|\s*:(?!\d)|\s+[-–—])/;
-    var guard=0, cm, tail=text.slice(end,end+24);
+    var contRe=/^([,;]\s*)(\d{1,3})(?::(\d{1,3}))?([a-d])?(?:\s*[-–—]\s*(\d{1,3})([a-d])?)?(?=$|\s*[,;.)\]]|\s*:(?!\d)|\s+[-–—]|\n)/;
+    var guard=0, cm, tail=text.slice(end,end+24), contCount=0;
     while((cm=tail.match(contRe))&&guard++<12){
       var cs=end+cm[1].length, ce=end+cm[0].length;
       if(cm[3]) chapter=+cm[2];
@@ -160,10 +252,10 @@ function detect(text, opts){
         half:cm[4]||cm[6]||null,partStart:cm[4]||null,partEnd:cm[6]||null,
         inferred:true,parenthetical:paren,
         asWritten:BOOKS[book][1]+" "+chapter+":"+vs+(cm[4]||"")+(cm[5]?"-"+cm[5]+(cm[6]||""):"")});
-      longFlag(cr);
+      longFlag(cr); contCount++;
       end=ce; tail=text.slice(end,end+24);
     }
-    if(guard>1){ ctx.book=book; ctx.chapter=chapter; }
+    if(contCount>0){ ctx.book=book; ctx.chapter=chapter; ctx.para=paraOf(end); }
     return end;
   }
   /* Outline-level context: bare refs in an A. point inherit the book
@@ -178,7 +270,7 @@ function detect(text, opts){
     while((mm=mre.exec(seg))!==null){
       var lvl=mm[1].length>=3?Math.min(3,Math.round(mm[1].length/3)):markerLevel(mm[2]+".");
       if(lvl>prevLevel){ parentCtx[lvl]={book:ctx.book,chapter:ctx.chapter,para:ctx.para,source:ctx.source}; }
-      else if(lvl<=1&&parentCtx[lvl]){ ctx.book=parentCtx[lvl].book; }
+      else if(lvl===1&&parentCtx[lvl]){ ctx.book=parentCtx[lvl].book; }
       prevLevel=lvl;
     }
     scanPos=upto;
@@ -191,11 +283,11 @@ function detect(text, opts){
     /* 2 book + chapter only: Book C (not followed by : or digit) */
     "(?<bookchap>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<bcc>\\d{1,3})(?!\\s*:\\d|\\d))",
     /* 3 book of X / in X mention */
-    "(?<mention>\\b(?:[Bb]ook of|[Ii]n the book of)\\s+"+BOOK_RE_SRC+"\\b|\\b[Ii]n\\s+"+BOOK_RE_SRC+"\\b(?=\\s+(?:we|there|chapter)\\b))",
+    "(?<mention>\\b(?:[Bb]ook of|[Ii]n the book of)\\s+"+BOOK_RE_SRC+"\\b|\\b[Ii]n\\s+"+BOOK_RE_SRC+"\\b(?=\\s+(?:we|there|chapter)\\b)|\\b"+FULL_RE_SRC+"\\s+(?:reveals|shows|says|tells|records|speaks)\\b|\\b(?:[Ii]n|[Oo]f|[Ff]rom)\\s+"+FULL_RE_SRC+"\\b(?=\\s*(?:,|\\.|\\bis\\b|\\bwe\\b|\\bthere\\b))|\\b"+FULL_RE_SRC+"\\s+chapter\\b)",
     /* 4 chapter N verse M / chapter N */
     "(?<chapverse>\\b[Cc]hapter\\s+(?<cvc>"+NUM_SRC+")(?:\\s*,?\\s*(?:verse|verses|v\\.|vv\\.)\\s*(?<cvv>\\d{1,3})(?:\\s*[-–—]\\s*(?<cve>\\d{1,3}))?)?)",
     /* 5 bare verse(s) N[-M], v. N, vv. N-M */
-    "(?<bareverse>\\b(?:[Vv]erses?\\s+|vv?\\.\\s*)(?<bvv>\\d{1,3})(?<bvh>[a-d])?(?:\\s*[-–—]\\s*(?<bve>\\d{1,3})(?<bveh>[a-d])?)?)",
+    "(?<bareverse>\\b(?:[Vv]erses?\\s+|vv?\\.\\s*)(?<bvv>\\d{1,3})(?<bvh>[a-d])?(?:\\s*[-–—]\\s*(?<bve>\\d{1,3})(?<bveh>[a-d])?|\\s+and\\s+(?<bve2>\\d{1,3}))?)",
     /* 6 bare C:V[-V] (parenthetical or standalone) */
     "(?<barecv>\\(\\s*(?<bcvc>\\d{1,3}):(?<bcvv>\\d{1,3})(?<bcvh>[a-d])?(?:\\s*[-–—]\\s*(?<bcve>\\d{1,3}))?\\s*\\)|(?<![\\d:])(?<bcvc2>\\d{1,3}):(?<bcvv2>\\d{1,3})(?<bcvh2>[a-d])?(?:\\s*[-–—]\\s*(?<bcve2>\\d{1,3}))?(?!\\d|:\\d))"
   ].join("|"),"g");
@@ -242,6 +334,14 @@ function detect(text, opts){
         /* "Joshua 5 fell" style — still likely a chapter ref in ministry text; flag it */
       }
       var para=paraOf(start);
+      if(/^\s*:(?!\d)/.test(text.slice(end,end+4))&&!SINGLE_CHAPTER[bj]){
+        var wr=addRef({start:start,end:end+1,text:m[0]+":",book:bj,chapter:+g.bcc,
+          verseStart:null,verseEnd:null,wholeChapter:true,parenthetical:paren,inferred:false,
+          asWritten:m[0].replace(/\s+/g," ")});
+        longFlag(wr);
+        ctx={book:bj,chapter:+g.bcc,para:para,source:m[0]};
+        re.lastIndex=end+1; continue;
+      }
       if(SINGLE_CHAPTER[bj]){
         /* "2 John 9" / "Jude 3": number is the verse, chapter is 1 */
         var sr=addRef({start:start,end:end,text:m[0],book:bj,chapter:1,
@@ -261,12 +361,12 @@ function detect(text, opts){
       }
     }
     else if(g.mention){
-      var mp=m[0].match(new RegExp(BOOK_RE_SRC+"$","i"));
+      var mp=m[0].match(new RegExp(FULL_RE_SRC+"|"+BOOK_RE_SRC,"i"));
       if(!mp) continue;
       var bk=bookIndexOf(mp[0]); if(bk<0) continue;
       var p2=paraOf(start);
       var personRisk=PERSON_NAMES[bk]&&!/book of/i.test(m[0]);
-      ctx={book:bk,chapter:null,para:p2,source:m[0]};
+      ctx={book:bk,chapter:((ctx.para===p2||ctx.book===bk)?ctx.chapter:null),para:p2,source:'mention:'+m[0]};
       mentions.push({start:start,end:end,text:m[0],book:bk,chapter:null,para:p2,
         flags:personRisk?[{type:"book",reason:"“"+m[0]+"” — book, or the person?"}]:[]});
     }
@@ -274,6 +374,9 @@ function detect(text, opts){
       var ch=numVal(g.cvc); if(!ch) continue;
       var p3=paraOf(start);
       if(g.cvv){
+        var rc=resolveBare(ch,p3,false);
+        if(rc&&(ctx.book==null||(rc.book!==ctx.book&&(rc.ctxInvalid||rc.score>=rc.ctxScore+0.8))))
+          ctx={book:rc.book,chapter:ch,para:p3,source:"thematic context"};
         if(ctx.book==null){
           addRef({start:start,end:end,text:m[0],book:null,chapter:ch,verseStart:+g.cvv,
             verseEnd:g.cve?+g.cve:+g.cvv,inferred:true,unresolved:true,parenthetical:paren,
@@ -298,19 +401,25 @@ function detect(text, opts){
     }
     else if(g.bareverse){
       var p4=paraOf(start);
+      var rv=resolveBare(ctx.chapter,p4,true);
+      if(rv&&ctx.book!=null&&rv.book!==ctx.book&&rv.score>=rv.ctxScore+0.8){
+        ctx={book:rv.book,chapter:rv.chapter,para:p4,source:"thematic context"};
+      } else if(rv&&ctx.book==null&&rv.chapter!=null){
+        ctx={book:rv.book,chapter:rv.chapter,para:p4,source:"thematic context"};
+      }
       if(ctx.book==null||ctx.chapter==null){
         addRef({start:start,end:end,text:m[0],book:ctx.book,chapter:ctx.chapter,
-          verseStart:+g.bvv,verseEnd:g.bve?+g.bve:+g.bvv,inferred:true,unresolved:true,
+          verseStart:+g.bvv,verseEnd:(g.bve||g.bve2)?+(g.bve||g.bve2):+g.bvv,inferred:true,unresolved:true,
           parenthetical:paren,
           flags:[{type:ctx.book==null?"book":"chapter",
             reason:ctx.book==null?"No book/chapter in context yet for “"+m[0]+"”."
               :"Book is "+BOOKS[ctx.book][0]+" but no chapter in context yet for “"+m[0]+"”."}]});
       }else{
         var r5=addRef({start:start,end:end,text:m[0],book:ctx.book,chapter:ctx.chapter,
-          verseStart:+g.bvv,verseEnd:g.bve?+g.bve:+g.bvv,inferred:true,parenthetical:paren,
+          verseStart:+g.bvv,verseEnd:(g.bve||g.bve2)?+(g.bve||g.bve2):+g.bvv,inferred:true,parenthetical:paren,
           half:g.bvh||g.bveh||null,partStart:g.bvh||null,partEnd:g.bveh||null,
           asWritten:BOOKS[ctx.book][1]+" "+ctx.chapter+":"+g.bvv+(g.bvh||"")+
-            (g.bve?"-"+g.bve+(g.bveh||""):"")});
+            ((g.bve||g.bve2)?"-"+(g.bve||g.bve2)+(g.bveh||""):"")});
         if(g.bvh||g.bveh) r5.flags.push({type:"part",reason:"Partial-verse citation — confirm which portion of the verse it points to."});
         contextAgeFlag(r5); longFlag(r5);
         end=addContinuations(ctx.book,ctx.chapter,end,paren); re.lastIndex=end;
@@ -320,6 +429,14 @@ function detect(text, opts){
       var bc=+(g.bcvc||g.bcvc2), bv=+(g.bcvv||g.bcvv2), be=g.bcve||g.bcve2;
       /* time-like 3:16 pm */
       if(/^\s*(am|pm)\b/i.test(text.slice(end,end+5))) continue;
+      var listChapters=[bc], lm, listTail=text.slice(end,end+80);
+      var listRe=/^\s*[,;]\s*(\d{1,3}):\d{1,3}(?:\s*[-–—]\s*\d{1,3})?/;
+      while((lm=listTail.match(listRe))!==null){ listChapters.push(+lm[1]); listTail=listTail.slice(lm[0].length); }
+      var resolved=resolveBare(Math.max.apply(null,listChapters),paraOf(start),false);
+      if(resolved&&(ctx.book==null||(resolved.book!==ctx.book&&(resolved.ctxInvalid||
+          resolved.score>=resolved.ctxScore+0.8)))){
+        ctx={book:resolved.book,chapter:bc,para:paraOf(start),source:"thematic context"};
+      }
       if(ctx.book==null){
         if(paren) addRef({start:start,end:end,text:m[0],book:null,chapter:bc,verseStart:bv,
           verseEnd:be?+be:bv,inferred:true,unresolved:true,parenthetical:true,
@@ -338,6 +455,44 @@ function detect(text, opts){
       end=addContinuations(ctx.book,bc,end,paren); re.lastIndex=end;
     }
   }
+  /* Quoted-verse suppression + same-para dedupe: when the point already
+     quotes the verse in full ("...verse text..."—Ref.) LSM does not
+     insert it again; likewise "Ref says, \u201c...\u201d". Continuations
+     after the quoted ref are kept. */
+  if(opts.suppressQuoted!==false){
+    var paraText={}, paraStartPos={};
+    paras.forEach(function(t,i){ paraText[i]=t; });
+    var starts=[0];
+    for(var q=0;q<text.length;q++){ if(text[q]==="\n"&&text[q+1]==="\n") starts.push(q+2); }
+    refs=refs.filter(function(r){
+      var ps=starts[r.para]||0;
+      var before=text.slice(ps,r.start), after=text.slice(r.end,starts[r.para+1]||text.length);
+      var suppress=false;
+      var qm=before.match(/\u201c([^\u201d]{20,})\u201d\s*[-–—]\s*$/);
+      var startsQuote=/^\s*(?:[IVX]+|[A-Z]|\d+|[a-z])\.\s*\u201c/.test(before)||/^\s*\u201c/.test(before);
+      if(qm&&(/^[A-Z]/.test(qm[1].trim())||qm[1].length>80)&&
+         (qm[1].length>before.trim().length*0.5||startsQuote)&&
+         /^\s*(\.|\(lit\.\)\.|;\s*cf\.|;\s*\d|:)/.test(after)&&
+         !(/^\s*:/.test(after)&&!startsQuote)) suppress=true;
+      if(qm&&startsQuote&&qm[1].length<35&&/^\s*(\.|;\s*cf\.)/.test(after)) suppress=true;
+      var im=after.match(/^\s*(?:says|reveals|shows)?\s*[:,]?\s*\u201c([^\u201d]{60,})\u201d\s*[:.]?\s*$/);
+      if(im) suppress=true;
+      if(/^\s*says\b[^\u201c]{0,90}:\s*\u201c[^\u201d]{40,}\u201d\s*[:.]?\s*$/.test(after)) suppress=true;
+      if(suppress) mentions.push({start:r.start,end:r.end,text:r.text,book:r.book,
+        chapter:r.chapter,para:r.para,flags:[{type:"quoted",
+        reason:"Verse already quoted in the point — not inserted again."}]});
+      return !suppress;
+    });
+  }
+  var seen={};
+  refs=refs.filter(function(r){
+    if(r.book==null||r.verseStart==null) return true;
+    var k=r.para+"|"+r.book+"|"+r.chapter+"|"+r.verseStart+"|"+r.verseEnd+"|"+(r.partStart||"")+"|"+(r.partEnd||"");
+    var bareStyle=/^(verses?|vv?\.)/i.test(r.text.trim());
+    if(seen[k]&&(bareStyle||seen[k]==="bare")) return false;
+    if(!seen[k]) seen[k]=bareStyle?"bare":"full";
+    return true;
+  });
   return {refs:refs,mentions:mentions};
 }
 
