@@ -119,8 +119,8 @@ function detect(text, opts){
   var pins=(opts.pins||[]).slice().sort(function(a,b){return a.offset-b.offset;});
   var refs=[], mentions=[];
   var ctx={book:null,chapter:null,para:-1,source:null};
-  var paraStarts=[0];
-  for(var i=0;i<text.length;i++){ if(text[i]==="\n"&&text[i+1]==="\n") paraStarts.push(i+2); }
+  var paraObjs=splitParagraphs(text);
+  var paraStarts=paraObjs.map(function(p){return p.start;});
   function paraOf(pos){ var p=0; for(var j=0;j<paraStarts.length;j++){ if(paraStarts[j]<=pos)p=j; } return p; }
   function inParens(pos){
     var depth=0;
@@ -151,7 +151,7 @@ function detect(text, opts){
 
 
   /* ---- Document priors for bare refs (thematic book inference) ---- */
-  var paras=text.split(/\n\n+/);
+  var paras=paraObjs.map(function(p){return p.text;});
   var paraLevel=paras.map(function(t){
     var mm=t.match(/^([ ]*)([IVX]{1,6}|[A-Z]|\d{1,3}|[a-z])\.\s/);
     if(!mm) return -1;
@@ -462,8 +462,7 @@ function detect(text, opts){
   if(opts.suppressQuoted!==false){
     var paraText={}, paraStartPos={};
     paras.forEach(function(t,i){ paraText[i]=t; });
-    var starts=[0];
-    for(var q=0;q<text.length;q++){ if(text[q]==="\n"&&text[q+1]==="\n") starts.push(q+2); }
+    var starts=paraStarts;
     refs=refs.filter(function(r){
       var ps=starts[r.para]||0;
       var before=text.slice(ps,r.start), after=text.slice(r.end,starts[r.para+1]||text.length);
@@ -522,6 +521,25 @@ function classifyLines(text){
     return {text:line,kind:"para",level:0,content:line};
   });
 }
+/* Split into paragraphs keeping offsets. Blank lines separate prose
+   paragraphs; in an outline each point line (and the Scripture Reading
+   line) also starts a new paragraph, so pasted/uploaded outlines whose
+   points are separated by single newlines still place verses below each
+   point instead of collecting them after the whole document. Wrapped
+   continuation lines stay with their point; single-newline prose lines
+   stay one paragraph. */
+function splitParagraphs(text){
+  var out=[],cur=null,offset=0;
+  text.split("\n").forEach(function(line){
+    var start=offset;offset+=line.length+1;
+    if(!line.trim()){cur=null;return;}
+    if(cur&&(MARKER_RE.test(line)||/^\s*Scripture Reading\b/i.test(line)))
+      cur=null;
+    if(!cur){cur={text:line,start:start,end:start+line.length};out.push(cur);}
+    else{cur.text+="\n"+line;cur.end=start+line.length;}
+  });
+  return out.length?out:[{text:"",start:0,end:0}];
+}
 function outlinePaths(lines){
   var stack=[];
   return lines.map(function(l){
@@ -576,7 +594,8 @@ var SAMPLE_TEXT=[
 ].join("\n");
 
 var api={BOOKS:BOOKS,detect:detect,refLabel:refLabel,verseCount:verseCount,
-  classifyLines:classifyLines,outlinePaths:outlinePaths,cleanupExtracted:cleanupExtracted,
+  classifyLines:classifyLines,outlinePaths:outlinePaths,splitParagraphs:splitParagraphs,
+  cleanupExtracted:cleanupExtracted,
   bookIndexOf:bookIndexOf,MINISTRY_EXAMPLE:MINISTRY_EXAMPLE,SAMPLE_TEXT:SAMPLE_TEXT};
 if(typeof module!=="undefined"&&module.exports) module.exports=api;
 global.VerseInserter=api;
