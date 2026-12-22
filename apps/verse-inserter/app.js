@@ -593,12 +593,10 @@ function verseBlockText(r,opts){ /* opts:{level,scripture} */
   return ind+label+trans+"\n"+ind+body;
 }
 function paragraphs(){
-  /* split into paragraphs keeping offsets */
-  var text=doc.text,out=[],idx=0;
-  text.split(/\n\s*\n/).forEach(function(p){
-    var start=text.indexOf(p,idx);if(start<0)start=idx;
-    out.push({text:p,start:start,end:start+p.length});idx=start+p.length;});
-  return out;
+  /* Outline points are paragraphs for placement even when separated by
+     single newlines (pasted outlines); prose keeps blank-line paragraphs.
+     Shared with the detector so placement and context agree. */
+  return VI.splitParagraphs(doc.text);
 }
 function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {html,text} */
   var paras=paragraphs();
