@@ -1,6 +1,6 @@
 # Rise
 
-An installable, offline-friendly daily verse app. Each local calendar day selects verses from one or more independent plans using the shared Recovery Version text source and remembers the text on the device. Add it to the phone’s Home Screen or install it from the browser to open it quickly in its own window.
+An installable, offline-friendly daily verse app. Each local calendar day selects Recovery Version verses from one or more independent plans. Rise updates the reading when the local date changes, including when you return to the app. Add it to the phone’s Home Screen or install it from the browser to open it quickly in its own window.
 
 The app cannot launch itself when a phone wakes, replace the lock screen, or appear ahead of notifications. The reader works offline; the first open needs a connection.
 
