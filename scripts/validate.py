@@ -16,6 +16,14 @@ ROOT = Path(__file__).resolve().parents[1]
 ERRORS = []
 TIMEOUT = 30
 
+# Existing Scripture payload writes. Remove entries as the apps are fixed.
+# Each entry permits only one write to that key in that file.
+SCRIPTURE_LOCALSTORAGE_BASELINE = {
+    ("apps/verse-inserter/app.js", "verse-inserter-rcv-backup"),
+    ("apps/logostype/scripture-text.js", "logostype-scripture-v1"),
+    ("apps/bible-compare/index.html", "bible-compare-rcv-backup"),
+}
+
 
 def fail(message):
     ERRORS.append(message)
@@ -152,6 +160,48 @@ def check_js(label, source):
 
     if result.returncode:
         fail(f"{label}: {result.stderr.strip()}")
+
+
+def check_scripture_storage(app_scripts):
+    """Catch localStorage writes to Scripture payload keys in RcV consumers."""
+    remaining = SCRIPTURE_LOCALSTORAGE_BASELINE.copy()
+    payload_key = re.compile(
+        r"(?:^|[-_])(?:scripture|rcv|bible)(?:[-_](?:text|backup|cache|v\d+))*$",
+        re.IGNORECASE,
+    )
+
+    for sources in app_scripts.values():
+        if not any("https://cdn.rapidfile.cc/FHh3yuZT6Fzl/RcV" in source
+                   for source in sources.values()):
+            continue
+
+        for path, source in sources.items():
+            # Resolve literal key constants, including comma-separated declarations.
+            keys = {
+                name: value
+                for name, _, value in re.findall(
+                    r"""\b([\w$]+)\s*=\s*(['"])([^'"\n]+)\2""", source
+                )
+                if payload_key.search(value)
+            }
+            for match in re.finditer(
+                r"""\blocalStorage\s*\.\s*setItem\s*\(\s*((?:'[^'\n]*'|"[^"\n]*"|[\w$]+))\s*,""",
+                source,
+            ):
+                arg = match.group(1)
+                key = keys.get(arg, arg.strip("'\""))
+                if not payload_key.search(key):
+                    continue
+
+                entry = (relative(path), key)
+                if entry in remaining:
+                    remaining.remove(entry)
+                    continue
+
+                fail(
+                    f"{relative(path)}: Scripture text written to localStorage ({key}); "
+                    "keep the text in IndexedDB and store only the fetch timestamp in localStorage."
+                )
 
 
 def worker_config(source):
@@ -426,14 +476,20 @@ def main():
     files += [ROOT / "sw.js"]
 
     page_updaters = {}
+    app_scripts = {}
 
     for path in sorted(set(files)):
         try:
             require_file(path)
             source = path.read_text(encoding="utf-8")
 
+            app_path = path.relative_to(ROOT).parts
+            sources = app_scripts.setdefault(app_path[1], {}) if app_path[0] == "apps" else None
+
             if path.suffix == ".js":
                 check_js(relative(path), source)
+                if sources is not None:
+                    sources[path] = source
                 continue
 
             scripts = Scripts()
@@ -441,6 +497,8 @@ def main():
             scripts.finish()
 
             page_updaters[path] = scripts.updater_versions
+            if sources is not None:
+                sources[path] = "\n".join(scripts.blocks)
 
             for index, block in enumerate(scripts.blocks, 1):
                 check_js(
@@ -450,6 +508,8 @@ def main():
 
         except (OSError, ValueError) as error:
             fail(f"{relative(path)}: {error}")
+
+    check_scripture_storage(app_scripts)
 
     # Manifest validation.
     manifests = (
@@ -512,7 +572,7 @@ def main():
 
     message = (
         f"Validation passed: JS, {len(valid_manifests)} manifests, "
-        "registry, offline assets"
+        "registry, offline assets, Scripture storage"
     )
 
     if args.base:

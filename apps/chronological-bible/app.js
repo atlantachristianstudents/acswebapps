@@ -2,8 +2,7 @@
 // Chronological Bible
 // Scripture text is not shipped in this repo: the app downloads the shared RcV
 // plain-text file (see AGENTS.md) and caches it in IndexedDB for offline use,
-// with a localStorage timestamp/backup and a 15-day refresh window, matching
-// the other RcV consumers. The chronological order ships in order.js.
+// with a fetch timestamp and a 15-day refresh window.
 const {verses:ORDER,eras,books}=window.ORDER||{};
 const $=s=>document.querySelector(s);
 const RCV_URL='https://cdn.rapidfile.cc/FHh3yuZT6Fzl/RcV';
@@ -33,22 +32,32 @@ let state={index:0,saved:[],bookmarkDates:{},size:20,theme:'light'},savedView=fa
 
 function readLastFetch(){try{return Number(localStorage.getItem(FETCH_DATE_KEY))||0}catch{return 0}}
 function openDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function validCachedText(text){
+  if(typeof text!=='string')return false;
+  try{parseRcv(text);return true}catch{return false}
+}
+function removeLegacyText(){try{localStorage.removeItem(CACHE_KEY)}catch{}}
 async function readCachedText(){
   try{
     const db=await openDb();
-    const text=await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly');const req=tx.objectStore(STORE).get(CACHE_KEY);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();tx.onerror=()=>{db.close();reject(tx.error)}});
-    if(text)return text;
+    const text=await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly');const req=tx.objectStore(STORE).get(CACHE_KEY);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);tx.oncomplete=()=>db.close();tx.onabort=()=>{db.close();reject(tx.error)}});
+    if(validCachedText(text)){removeLegacyText();return text}
   }catch(e){console.warn('IndexedDB read failed',e)}
-  try{return localStorage.getItem(CACHE_KEY)}catch{return null}
+  let legacy=null;
+  try{legacy=localStorage.getItem(CACHE_KEY)}catch{}
+  if(!validCachedText(legacy))return null;
+  await writeCachedText(legacy);
+  return legacy;
 }
 async function writeCachedText(text){
+  let db;
   try{
-    const db=await openDb();
-    await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(text,CACHE_KEY);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});
-    db.close();
-  }catch(e){console.warn('IndexedDB save failed',e)}
-  try{localStorage.setItem(CACHE_KEY,text)}catch{/* quota: IndexedDB is primary */}
-  try{localStorage.setItem(FETCH_DATE_KEY,String(Date.now()))}catch{}
+    db=await openDb();
+    await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(text,CACHE_KEY);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)});
+    removeLegacyText();
+    return true;
+  }catch(e){console.warn('IndexedDB save failed',e);return false}
+  finally{if(db)db.close()}
 }
 function parseRcv(text){
   const lines=String(text).split(/\r?\n/).filter(l=>l.trim());
@@ -61,6 +70,7 @@ function parseRcv(text){
     if(!book)throw new Error('Unknown book abbreviation: '+m[1]);
     lookup[book+' '+parseInt(m[2],10)+':'+parseInt(m[3],10)]=m[4];
   }
+  for(const [ref] of ORDER)if(lookup[ref]==null)throw new Error('Missing verse: '+ref);
   return lookup;
 }
 async function downloadAndCache(){
@@ -68,28 +78,22 @@ async function downloadAndCache(){
   if(!resp.ok)throw new Error('Could not download the Recovery Version text (HTTP '+resp.status+')');
   const text=await resp.text();
   parseRcv(text); // validate before caching
-  await writeCachedText(text);
+  if(await writeCachedText(text)){try{localStorage.setItem(FETCH_DATE_KEY,String(Date.now()))}catch{}}
   return text;
 }
 async function loadVerses(){
   const lastFetch=readLastFetch();
   const cacheExpired=!lastFetch||Date.now()-lastFetch>FIFTEEN_DAYS;
-  let text=null;
-  if(!cacheExpired)text=await readCachedText();
-  if(!text){
+  let text=await readCachedText();
+  if(!text||(cacheExpired&&navigator.onLine!==false)){
     try{text=await downloadAndCache()}
     catch(e){
-      const stale=await readCachedText();
-      if(stale){console.warn('Download failed; using stale cache',e);text=stale}
-      else throw new Error('Could not download the Recovery Version text. Connect to the internet once and try again.');
+      if(text)console.warn('Download failed; using stale cache',e);
+      else throw new Error('Could not load the Recovery Version text. Connect to the internet once and try again.');
     }
   }
   const lookup=parseRcv(text);
-  return ORDER.map(pair=>{
-    const ref=pair[0],era=pair[1],t=lookup[ref];
-    if(t==null)throw new Error('Missing verse in downloaded text: '+ref);
-    return [ref,t,era];
-  });
+  return ORDER.map(([ref,era])=>[ref,lookup[ref],era]);
 }
 function setStatus(msg){$('#loadmessage').textContent=msg;$('#loadretry').hidden=true;$('#loadstatus').hidden=false}
 function setError(err){$('#loadmessage').textContent=err&&err.message?err.message:String(err);$('#loadretry').hidden=false;$('#loadstatus').hidden=false}
@@ -103,7 +107,19 @@ state.bookmarkDates={};
 function bookmarkDate(value){return typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null}
 for(const i of state.saved){const date=bookmarkDate(storedDates?.[i]);if(date)state.bookmarkDates[i]=date}
 let fontBeforeMax=null;
-function persist(){try{const {saved,...data}=state;data.savedVerses=saved;localStorage.setItem('rcv-chronological',JSON.stringify(data))}catch{}}
+function persist(){
+  const message='Changes to bookmarks or reading settings could not be saved.';
+  const status=$('#saveStatus'),bookmarkStatus=$('#bookmarkStatus');
+  try{
+    const {saved,...data}=state;data.savedVerses=saved;localStorage.setItem('rcv-chronological',JSON.stringify(data));
+    status.hidden=true;status.textContent='';
+    if(bookmarkStatus.textContent===message)bookmarkStatus.textContent='';
+    return true;
+  }catch{
+    status.hidden=false;status.textContent=message;bookmarkStatus.textContent=message;
+    return false;
+  }
+}
 function appearance(){document.body.classList.toggle('dark',state.theme==='dark');document.body.classList.toggle('large-text',state.size>=24);document.body.classList.toggle('larger-text',state.size>=27);document.documentElement.style.setProperty('--font',state.size+'px');$('#sizeLabel').textContent=state.size+' px';document.querySelectorAll('[data-theme]').forEach(b=>b.classList.toggle('active',b.dataset.theme===state.theme));persist()}
 function nav(){const e=parts[state.index].era;$('#savedCount').textContent=state.saved.length;$('#timelineTab').classList.toggle('active',!savedView);$('#savedTab').classList.toggle('active',savedView);$('#navlabel').textContent=savedView?'YOUR BOOKMARKED VERSES':'THE BIBLICAL STORY';$('#eras').innerHTML=savedView?(state.saved.length?state.saved.map(i=>{const part=parts.find(p=>i>=p.start&&i<p.end);return `<button data-verse="${i}" class="${i===cursorVerse?'active':''}">${bookmarkIcon(true)}<div class="bookmark-details">${esc(verses[i][0])}<br>${esc(eras[part.era].title)}<small class="bookmark-date">${state.bookmarkDates[i]?`<time datetime="${esc(state.bookmarkDates[i])}">${esc(new Date(state.bookmarkDates[i]).toLocaleString())}</time>`:'Date unknown'}</small></div></button>`}).join(''):'<p class="empty">Bookmark a verse to return to it here.</p>'):eras.map((x,i)=>{const count=parts.filter(p=>p.era===i).length;return `<button data-era="${i}" class="${i===e?'active':''}" ${i===e?'aria-current="true"':''}><span>${String(i+1).padStart(2,'0')}</span><span class="era-label">${esc(x.title)}<small class="section-count">${count} ${count===1?'section':'sections'}</small></span></button>`}).join('');}
 // Publisher's verse anchors use different abbreviations from the RcV text.
@@ -116,18 +132,18 @@ function recoveryLink(ref,label=ref){
   const title=`Open ${esc(ref)} in Holy Bible Recovery Version`;
   return `<a class="recovery-link" href="${url}" target="_blank" rel="noreferrer" aria-label="${title}" title="${title}">${esc(label)}</a>`;
 }
-function render(scroll=true){const p=parts[state.index],era=eras[p.era],a=verses[p.start],z=verses[p.end-1],saveTarget=focusVerse>=0?focusVerse:cursorVerse>=0?cursorVerse:p.start,sectionPages=parts.filter(x=>x.era===p.era),sectionPage=sectionPages.indexOf(p)+1;$('#eraCrumb').textContent=era.title;$('#eraNumber').textContent=`CHAPTER ${String(p.era+1).padStart(2,'0')} / ${String(eras.length).padStart(2,'0')} · SECTION ${sectionPage}/${sectionPages.length}`;$('#title').textContent=era.title;$('#subtitle').textContent=p.era===0?'Before the beginning, the eternal Word.':'Follow the story, one passage at a time.';$('#range').innerHTML=recoveryLink(a[0])+' — '+recoveryLink(z[0]);let last='',html='';for(let i=p.start;i<p.end;i++){const [ref,text]=verses[i],chapter=ref.split(':')[0],saved=state.saved.includes(i),saveLabel=saved?`Remove bookmark from ${esc(ref)}`:`Bookmark ${esc(ref)}`;if(chapter!==last){html+=`<h2>${recoveryLink(ref,chapter)}</h2>`;last=chapter}html+=`<p id="v${i}" class="${[i===focusVerse&&'target',saved&&'saved'].filter(Boolean).join(' ')}"><sup>${recoveryLink(ref,ref.split(':')[1])}</sup>${esc(text)}${saved||i===focusVerse?`<button type="button" class="verse-save" aria-label="${saveLabel}" title="${saveLabel}">${bookmarkIcon(saved)}</button>`:''}</p>`}$('#verses').innerHTML=html;$('#bookmark').innerHTML=bookmarkIcon(state.saved.includes(saveTarget))+(state.saved.includes(saveTarget)?` ${esc(verses[saveTarget][0])} bookmarked`:` Bookmark ${esc(verses[saveTarget][0])}`);$('#previous').disabled=state.index===0;$('#next').disabled=state.index===parts.length-1;$('#pageLabel').textContent=`${state.index+1} / ${parts.length}`;$('#progress').textContent=`${(p.start/verses.length*100).toFixed(1)}% THROUGH THE STORY`;nav();persist();if(scroll)window.scrollTo({top:0,behavior:'instant'});if(focusVerse>=0)requestAnimationFrame(()=>$('#v'+focusVerse)?.scrollIntoView({block:'center',behavior:'smooth'}));}
+function render(scroll=true){const p=parts[state.index],era=eras[p.era],a=verses[p.start],z=verses[p.end-1],saveTarget=focusVerse>=0?focusVerse:cursorVerse>=0?cursorVerse:p.start,sectionPages=parts.filter(x=>x.era===p.era),sectionPage=sectionPages.indexOf(p)+1;$('#eraCrumb').textContent=era.title;$('#eraNumber').textContent=`CHAPTER ${String(p.era+1).padStart(2,'0')} / ${String(eras.length).padStart(2,'0')} · SECTION ${sectionPage}/${sectionPages.length}`;$('#title').textContent=era.title;$('#subtitle').textContent=p.era===0?'Before the beginning, the eternal Word.':'Follow the story, one passage at a time.';$('#range').innerHTML=recoveryLink(a[0])+' — '+recoveryLink(z[0]);let last='',html='';for(let i=p.start;i<p.end;i++){const [ref,text]=verses[i],chapter=ref.split(':')[0],saved=state.saved.includes(i),saveLabel=saved?`Remove bookmark from ${esc(ref)}`:`Bookmark ${esc(ref)}`;if(chapter!==last){html+=`<h2>${recoveryLink(ref,chapter)}</h2>`;last=chapter}html+=`<p id="v${i}" class="${[i===focusVerse&&'target',saved&&'saved'].filter(Boolean).join(' ')}"><sup>${recoveryLink(ref,ref.split(':')[1])}</sup>${esc(text)}${saved||i===focusVerse?`<button type="button" class="verse-save" aria-label="${saveLabel}" title="${saveLabel}">${bookmarkIcon(saved)}</button>`:''}</p>`}$('#verses').innerHTML=html;$('#bookmark').innerHTML=bookmarkIcon(state.saved.includes(saveTarget))+(state.saved.includes(saveTarget)?` ${esc(verses[saveTarget][0])} bookmarked`:` Bookmark ${esc(verses[saveTarget][0])}`);$('#previous').disabled=state.index===0;$('#next').disabled=state.index===parts.length-1;$('#pageLabel').textContent=`${state.index+1} / ${parts.length}`;$('#progress').textContent=`${(p.start/verses.length*100).toFixed(1)}% THROUGH THE STORY`;nav();const savedOK=persist();if(scroll)window.scrollTo({top:0,behavior:'instant'});if(focusVerse>=0)requestAnimationFrame(()=>$('#v'+focusVerse)?.scrollIntoView({block:'center',behavior:'smooth'}));return savedOK;}
 function go(i,target=-1,scroll=true){state.index=i;focusVerse=target;cursorVerse=target>=0?target:parts[i].start;history.replaceState(null,'','#'+encodeURIComponent(verses[target<0?parts[i].start:target][0]));document.body.classList.remove('nav-open');render(scroll)}
 function jump(v){const i=parts.findIndex(p=>v>=p.start&&v<p.end);if(i>=0)go(i,v)}
 $('#verses').onclick=e=>{if(e.target.closest('.recovery-link'))return;const save=e.target.closest('.verse-save');if(save){e.stopPropagation();toggleSavedVerse(Number(save.closest('p').id.slice(1)));return}const verse=e.target.closest('p[id^="v"]');if(verse)toggleVerseHighlight(Number(verse.id.slice(1)))}
 function moveVerse(delta){const current=cursorVerse>=0?cursorVerse:parts[state.index].start,target=Math.max(0,Math.min(verses.length-1,current+delta));if(target===current)return;const page=parts.findIndex(p=>target>=p.start&&target<p.end);if(page>=0)go(page,target,false)}
 function toggleVerseHighlight(target=cursorVerse>=0?cursorVerse:parts[state.index].start){if(target===focusVerse){focusVerse=-1;history.replaceState(null,'',location.pathname+location.search);render(false);requestAnimationFrame(()=>$('#v'+target)?.scrollIntoView({block:'center',behavior:'smooth'}));return}const page=parts.findIndex(p=>target>=p.start&&target<p.end);if(page>=0)go(page,target,false)}
 $('#eras').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.era!==undefined)go(parts.findIndex(p=>p.era===+b.dataset.era));else if(b.dataset.verse!==undefined)jump(+b.dataset.verse);else go(+b.dataset.part)};
-$('#previous').onclick=()=>go(Math.max(0,state.index-1));$('#next').onclick=()=>go(Math.min(parts.length-1,state.index+1));$('#home').onclick=e=>{e.preventDefault();go(0)};function toggleSavedVerse(target=focusVerse>=0?focusVerse:cursorVerse>=0?cursorVerse:parts[state.index].start){const at=state.saved.indexOf(target);if(at<0){state.saved.push(target);state.bookmarkDates[target]=new Date().toISOString()}else{state.saved.splice(at,1);delete state.bookmarkDates[target]}state.saved.sort((a,b)=>a-b);persist();render(false)}
+$('#previous').onclick=()=>go(Math.max(0,state.index-1));$('#next').onclick=()=>go(Math.min(parts.length-1,state.index+1));$('#home').onclick=e=>{e.preventDefault();go(0)};function toggleSavedVerse(target=focusVerse>=0?focusVerse:cursorVerse>=0?cursorVerse:parts[state.index].start){const at=state.saved.indexOf(target);if(at<0){state.saved.push(target);state.bookmarkDates[target]=new Date().toISOString()}else{state.saved.splice(at,1);delete state.bookmarkDates[target]}state.saved.sort((a,b)=>a-b);render(false)}
 $('#bookmark').onclick=()=>toggleSavedVerse();
 $('#exportBookmarks').onclick=()=>{const data={format:'acs-chronological-bible-bookmarks',version:1,bookmarks:state.saved.map(i=>({reference:verses[i][0],bookmarkedAt:state.bookmarkDates[i]||null}))},blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='chronological-bible-bookmarks.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('#bookmarkStatus').textContent=`Exported ${state.saved.length} ${state.saved.length===1?'bookmark':'bookmarks'}.`};
 $('#importBookmarks').onclick=()=>$('#bookmarkFile').click();
-$('#bookmarkFile').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='acs-chronological-bible-bookmarks'||data.version!==1||!Array.isArray(data.bookmarks))throw new Error('Invalid bookmark file');let added=0,skipped=0;for(const item of data.bookmarks){const ref=typeof item==='string'?item:item?.reference;if(typeof ref!=='string'){skipped++;continue}const i=verses.findIndex(v=>v[0].toLowerCase()===ref.trim().toLowerCase());if(i<0){skipped++;continue}if(!state.saved.includes(i)){state.saved.push(i);const date=bookmarkDate(item?.bookmarkedAt);if(date)state.bookmarkDates[i]=date;added++}}state.saved.sort((a,b)=>a-b);persist();render(false);$('#bookmarkStatus').textContent=`Imported ${added} ${added===1?'bookmark':'bookmarks'}${skipped?`; skipped ${skipped} unrecognized entries`:''}.`}catch{$('#bookmarkStatus').textContent='Could not import bookmarks. Choose a valid Chronological Bible bookmark file.'}finally{e.target.value=''}};
+$('#bookmarkFile').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.format!=='acs-chronological-bible-bookmarks'||data.version!==1||!Array.isArray(data.bookmarks))throw new Error('Invalid bookmark file');let added=0,skipped=0;for(const item of data.bookmarks){const ref=typeof item==='string'?item:item?.reference;if(typeof ref!=='string'){skipped++;continue}const i=verses.findIndex(v=>v[0].toLowerCase()===ref.trim().toLowerCase());if(i<0){skipped++;continue}if(!state.saved.includes(i)){state.saved.push(i);const date=bookmarkDate(item?.bookmarkedAt);if(date)state.bookmarkDates[i]=date;added++}}state.saved.sort((a,b)=>a-b);if(render(false))$('#bookmarkStatus').textContent=`Imported ${added} ${added===1?'bookmark':'bookmarks'}${skipped?`; skipped ${skipped} unrecognized entries`:''}.`}catch{$('#bookmarkStatus').textContent='Could not import bookmarks. Choose a valid Chronological Bible bookmark file.'}finally{e.target.value=''}};
 $('#timelineTab').onclick=()=>{savedView=false;nav()};$('#savedTab').onclick=()=>{savedView=true;nav()};$('#menu').onclick=()=>document.body.classList.add('nav-open');$('#close').onclick=$('#shade').onclick=()=>document.body.classList.remove('nav-open');
 $('#searchOpen').onclick=()=>{$('#searchDialog').showModal();if(!$('#query').value.trim()&&matchMedia('(hover: none) and (pointer: coarse)').matches)passageTable.querySelector('button[tabindex="0"]')?.focus({preventScroll:true});else $('#query').focus()};$('#settingsOpen').onclick=()=>$('#settings').showModal();$('#about').onclick=()=>$('#info').showModal();document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());$('#smaller').onclick=()=>{fontBeforeMax=null;state.size=Math.max(16,state.size-1);appearance()};$('#larger').onclick=()=>{fontBeforeMax=null;state.size=Math.min(28,state.size+1);appearance()};document.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{state.theme=b.dataset.theme;appearance()});
 const passageTable=$('#passageTable');

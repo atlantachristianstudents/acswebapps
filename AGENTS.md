@@ -84,7 +84,7 @@ Rules that follow from this:
 
 - Give each app its own database (`show-words-database`, `logostype-database`, `rcv-chronological-database`, `bigtext-songbase`, …). Never reuse another app's database, and keep database names stable so existing downloads survive a release.
 - Keep the database independent of service-worker cache versions: bumping a `sw.js` `VERSION` must never wipe downloaded content.
-- Write the payload to IndexedDB first, then mirror a small backup plus a fetch timestamp in localStorage. Refresh on a TTL (15 days for Scripture text); if a refresh fails, keep serving the stale copy.
+- Keep downloaded content only in IndexedDB and store only its fetch timestamp in localStorage. Refresh after 15 days for Scripture text; stale text remains usable offline or if a refresh fails.
 - Validate downloaded data before storing it (line counts, record shapes, versions) and fail with a clear message when the source has changed.
 - The service-worker cache is for an app's own files only. Never add a downloaded data file to `FILES`.
 
@@ -123,7 +123,7 @@ Consumers currently include:
 - `apps/verse-designer/index.html`
 - `apps/test/index.html`
 
-Cache the downloaded text in IndexedDB, with the existing localStorage backup and 15-day TTL. Apps must continue working offline using cached text.
+Keep downloaded Scripture text only in IndexedDB and its fetch timestamp in localStorage. Apps must continue working offline using saved text of any age.
 
 **User-facing text must not describe this.** In the root and app `README.md` files, `assets/apps.js` registry descriptions, About dialogs, and status/error strings, never explain how the RcV text is obtained or stored — no CDN URL, no IndexedDB, no TTL, no "download/refresh" mechanics. Just say it works (offline where relevant). The code may and does download and save the text as documented in this section; this rule governs user-facing documentation and UI text only, not the implementation.
 
@@ -163,7 +163,7 @@ There is no test suite, formatter, or linter configured. Verification means: the
 
 - **Do not edit files by the names `*~`, `*.un~`, `.DS_Store`** — those are editor/OS backups. Never commit them.
 - **Do not put an app's main `index.html` inside a `dist/` or build folder.** It must sit directly in `apps/<id>/`.
-- **Do not keep downloaded content in localStorage.** Scripture text, Songbase libraries, and other runtime downloads belong in IndexedDB (see *Downloaded data and offline storage*).
+- **Do not keep downloaded content in localStorage.** Scripture text, Songbase libraries, and other runtime downloads belong in IndexedDB; localStorage keeps only the fetch timestamp (see *Downloaded data and offline storage*).
 - Forgetting to bump `sw.js` `VERSION` after editing an app (see above).
 - `404.html` picks its base path at runtime (see the table above) — keep it absolute, not relative, because GitHub Pages serves the page from arbitrary depths.
 - `assets/main.js`'s card icons fall back to the registry `icon` emoji, then `assets/favicon.svg`, if the icon image 404s — this is intentional.

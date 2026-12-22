@@ -1677,8 +1677,7 @@
         });
     }
 
-    // IndexedDB keeps the full text safely (it is ~4.5 MB: over the
-    // comfortable localStorage quota), so searches work offline forever.
+    // Keep downloaded text in IndexedDB for offline searches.
     var IDB_NAME = "verse-designer-database", IDB_STORE = "scripture", IDB_KEY = "verse-designer-scripture-v1";
     function idbOpen() {
       return new Promise(function (resolve, reject) {
@@ -1696,6 +1695,7 @@
           req.onsuccess = function () { resolve(req.result || null); };
           req.onerror = function () { reject(req.error); };
           tx.oncomplete = function () { db.close(); };
+          tx.onabort = function () { db.close(); reject(tx.error); };
         });
       });
     }
@@ -1705,97 +1705,103 @@
           var tx = db.transaction(IDB_STORE, "readwrite");
           tx.objectStore(IDB_STORE).put(value, key);
           tx.oncomplete = function () { db.close(); resolve(); };
-          tx.onerror = function () { db.close(); reject(tx.error); };
+          tx.onabort = function () { db.close(); reject(tx.error); };
         });
       });
     }
 
-    function acceptScripture(rawText) {
+    function cachedScriptureLines(text) {
+      if (typeof text !== "string" || !text.trim()) return null;
+      var lines = text.split(/\r?\n/);
+      return lines.length === scriptureReferences.length && lines.every(function (line) {
+        return line.trim();
+      }) ? lines : null;
+    }
+
+    function removeLegacyText() {
+      try { localStorage.removeItem(TEXT_KEY); } catch (e) {}
+    }
+
+    async function storeScripture(text, fetchedAt) {
+      try {
+        await idbPut(IDB_KEY, text);
+        removeLegacyText();
+        if (fetchedAt) {
+          try { localStorage.setItem(TEXT_DATE_KEY, String(fetchedAt)); } catch (e) {}
+        }
+      } catch (e) {}
+    }
+
+    async function acceptScripture(rawText, fetchedAt) {
       var lines = normalizeScripture(rawText);
-      if (typeof scriptureReferences !== "undefined" && lines.length !== scriptureReferences.length) {
+      if (lines.length !== scriptureReferences.length) {
         throw new Error("verse count mismatch (" + lines.length + " vs " + scriptureReferences.length + ")");
       }
+      await storeScripture(lines.join("\n"), fetchedAt);
       textLines = lines;
-      var joined = lines.join("\n");
-      // Persist the normalized, aligned text: IndexedDB first (it always fits),
-      // then localStorage as a best-effort fallback for a faster cold start.
-      try {
-        localStorage.setItem(TEXT_KEY, joined);
-        localStorage.setItem(TEXT_DATE_KEY, String(Date.now()));
-      } catch (e) {}
-      if (typeof indexedDB !== "undefined") {
-        idbPut(IDB_KEY, joined).catch(function () {});
-      }
       return lines;
     }
 
     function fetchScripture() {
       return fetch("https://cdn.rapidfile.cc/FHh3yuZT6Fzl/RcV").then(function (r) {
         if (!r.ok) throw new Error("HTTP " + r.status);
-        // Full-body read: waits until the entire ~4.5 MB has arrived.
         return r.text();
       }).then(function (text) {
         if (!text.trim()) throw new Error("empty download");
-        return acceptScripture(text);
+        return acceptScripture(text, Date.now());
       });
     }
 
-    function loadScriptureText(force) {
-      if (textLines && !force) return Promise.resolve(textLines);
-      var cached = null, haveRef = typeof scriptureReferences !== "undefined";
-      try { cached = localStorage.getItem(TEXT_KEY); } catch (e) {}
-      // A cached copy is only usable if it matches the reference count
-      // (guards against older raw-format caches).
-      if (!force && cached && haveRef) {
-        var lines = cached.split(/\r?\n/);
-        if (lines.length === scriptureReferences.length) {
-          textLines = lines;
-          return Promise.resolve(textLines);
+    function readLogostypeText() {
+      return new Promise(function (resolve) {
+        var open;
+        try { open = indexedDB.open("logostype-database"); }
+        catch (e) { resolve(null); return; }
+        open.onerror = function () { resolve(null); };
+        open.onupgradeneeded = function () { open.transaction.abort(); resolve(null); };
+        open.onsuccess = function () {
+          var db = open.result;
+          if (!db.objectStoreNames.contains("scripture")) { db.close(); resolve(null); return; }
+          var tx = db.transaction("scripture", "readonly");
+          var req = tx.objectStore("scripture").get("logostype-scripture-v1");
+          req.onsuccess = function () { db.close(); resolve(req.result || null); };
+          req.onerror = function () { db.close(); resolve(null); };
+        };
+      });
+    }
+
+    async function loadScriptureText(force) {
+      if (textLines && !force) return textLines;
+      var fetchedAt = 0;
+      try { fetchedAt = Number(localStorage.getItem(TEXT_DATE_KEY)) || 0; } catch (e) {}
+      var saved = await idbGet(IDB_KEY).catch(function () { return null; });
+      var lines = cachedScriptureLines(saved);
+      if (lines) {
+        removeLegacyText();
+      } else {
+        var legacy = null;
+        try { legacy = localStorage.getItem(TEXT_KEY); } catch (e) {}
+        lines = cachedScriptureLines(legacy);
+        if (lines) await storeScripture(legacy);
+      }
+
+      if (!lines) {
+        var other = await readLogostypeText();
+        if (typeof other === "string" && other.trim()) {
+          try {
+            fetchedAt = 0;
+            try { fetchedAt = Number(localStorage.getItem("logostype-scripture-last-fetch")) || 0; } catch (e) {}
+            lines = await acceptScripture(other, fetchedAt);
+          } catch (e) {}
         }
-        cached = null;
       }
-      // Try our own IndexedDB cache, then Logostype's, before downloading.
-      if (!force && typeof indexedDB !== "undefined") {
-        return idbGet(IDB_KEY).catch(function () { return null; }).then(function (saved) {
-          if (typeof saved === "string" && saved.trim()) {
-            var lines = saved.split(/\r?\n/);
-            if (!haveRef || lines.length === scriptureReferences.length) {
-              textLines = lines;
-              return textLines;
-            }
-          }
-          return null;
-        }).then(function (own) {
-          if (own) return own;
-          if (cached && haveRef) {
-            var lines = cached.split(/\r?\n/);
-            if (lines.length === scriptureReferences.length) { textLines = lines; return textLines; }
-          }
-          // Logostype's IndexedDB cache (open without a version so we adopt
-          // whatever version Logostype created).
-          return new Promise(function (resolve) {
-            var open;
-            try { open = indexedDB.open("logostype-database"); }
-            catch (e) { resolve(null); return; }
-            open.onerror = function () { resolve(null); };
-            open.onupgradeneeded = function () { resolve(null); }; // DB doesn't exist yet; don't create it
-            open.onsuccess = function () {
-              var db = open.result;
-              if (!db.objectStoreNames.contains("scripture")) { db.close(); resolve(null); return; }
-              var tx = db.transaction("scripture", "readonly");
-              var req = tx.objectStore("scripture").get("logostype-scripture-v1");
-              req.onsuccess = function () { db.close(); resolve(req.result || null); };
-              req.onerror = function () { db.close(); resolve(null); };
-            };
-          }).then(function (text) {
-            if (typeof text === "string" && text.trim()) {
-              return acceptScripture(text);
-            }
-            return fetchScripture();
-          });
-        });
+
+      if (!lines || ((force || Date.now() - fetchedAt > TEXT_TTL) && navigator.onLine !== false)) {
+        try { return await fetchScripture(); }
+        catch (e) { if (!lines) throw e; }
       }
-      return fetchScripture();
+      textLines = lines;
+      return lines;
     }
 
     function doLookup() {
@@ -2221,7 +2227,7 @@
   </script>
 <details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Verse Designer is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
-<script id="acswebapps-updater" data-version="verse-designer-v27">
+<script id="acswebapps-updater" data-version="verse-designer-v28">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
