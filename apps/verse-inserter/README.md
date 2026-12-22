@@ -21,20 +21,36 @@ this folder. It works offline.
   missed text to add it, pin "take this as the current book and chapter" at
   any point (following inferences recompute), and work the unified **Review**
   queue (context-reset, book, chapter, verse, and long-passage items, each
-  with a plain-language reason). Long passages are never truncated by
-  default: each is flagged "show all or none?" until you decide.
+  with a plain-language reason). Long passages are shown in full by
+  default (as the training prints them) and stay flagged in Verses/Review
+  as an advisory; Settings can switch back to ask / none / truncate.
 - **Versions**: Recovery Version first, plus public-domain KJV, ASV, WEB,
   YLT, Darby, BBE, and Douay-Rheims. Pick a version at the top; it works
   offline after first use. A custom verse API can be used instead
   (Settings → Verse text source).
 - **Placement**: inline, above/below the paragraph, collected at the top or
   bottom, or collected on a new page before/after.
-- **Customize verses**: a visual design board of preset looks (Simple text,
-  Quote bar, Shaded card, Compressed, …), each showing verses from different
+- **Training outline defaults**: a fresh install (and the **Training
+  outline** preset / **Reset to defaults** in Customize or Settings) matches
+  the December training print format exactly: RcV, verses below each point,
+  Letter page, 11pt Century Schoolbook, black justified outline with bold
+  Roman points and measured hanging indents (Roman text 114pt, A 136pt,
+  1 154pt, a 173pt from the page edge), centered Message/title/Scripture
+  Reading header, and blue (#0000FF) verse blocks indented to the point
+  text (Scripture Reading verses at the body edge) with a bold abbreviated
+  reference joined by an em dash and superscript bold verse numbers (first
+  verse unnumbered). Preview, Final result, rich copy, and the `.txt` /
+  `.html` / Word / PDF (print, Letter, page numbers, first page
+  unnumbered) exports all use it. Saved custom settings are not wiped on
+  upgrade — only devices still on the exact old defaults move over.
+- **Customize verses**: a visual design board of preset looks (Training
+  outline, Simple text, Quote bar, Shaded card, Compressed, …), each
+  showing verses from different
   passages stacked one after another, plus granular controls (reference
   position/label style — full, abbreviation, or as written in the text —
   verse numbers, density, quotes, translation label).
-- **Outline display**: indentation (original/flat/extended) and optional
+- **Outline display**: document format (Training outline / Standard),
+  indentation (training hanging / original / flat / extended) and optional
   outline path labels (IA3 or I.A.3), from the Outline button in the header.
 - **Partial verses** (S. S. 1:4b): the suffix names a portion of the verse,
   not a fixed fraction. By default the verse splits into two parts at
