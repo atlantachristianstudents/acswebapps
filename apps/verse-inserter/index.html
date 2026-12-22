@@ -179,7 +179,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="grid2" id="granular"></div>
   <h3>Live sample</h3>
   <div class="sheet" id="customSample"></div>
-  <div class="row"><button id="customizeClose">Done</button></div>
+  <div class="row"><button class="reset-defaults" type="button">Reset to defaults (Training outline)</button><button id="customizeClose">Done</button></div>
 </dialog>
 
 <dialog id="outlineDialog" aria-labelledby="outlineTitle">
@@ -195,7 +195,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   <div class="grid2" id="settingsGrid"></div>
   <details class="abbr-details"><summary>Book names &amp; abbreviations recognized</summary>
   <p class="muted" id="abbrList"></p></details>
-  <div class="row"><button id="settingsClose">Done</button></div>
+  <div class="row"><button class="reset-defaults" type="button">Reset to defaults (Training outline)</button><button id="settingsClose">Done</button></div>
 </dialog>
 
 <dialog id="refDialog" aria-labelledby="refDialogTitle">
@@ -209,7 +209,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 <script src="verse-inserter.js"></script>
 <script src="extraction.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="verse-inserter-v24">
+<script id="acswebapps-updater" data-version="verse-inserter-v25">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

@@ -244,3 +244,11 @@ bottom:max(14px,env(safe-area-inset-bottom))}
 .acswebapps-help>nav{width:min(300px,calc(100vw - 28px))}
 .tour-pop{max-width:calc(100vw - 24px)}
 }
+
+/* Training outline format: exact CSS is injected by app.js from
+   trainingCSS() (single source, also embedded in exports). Only
+   app-shell adjustments live here. */
+.sheet .training-doc{padding:.2rem 0;border-radius:4px}
+.preset .training-doc{font-size:9.5pt;line-height:12.5pt;padding:.2rem}
+.preset .training-doc .verse-block.training{font-size:9.5pt;line-height:12.5pt}
+@media print{.training-doc{background:#fff!important;color:#000!important}.sheet .training-doc{padding:0}}

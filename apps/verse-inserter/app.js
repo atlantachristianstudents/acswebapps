@@ -9,17 +9,45 @@ function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").repl
 function inlineFmt(s){return esc(s).replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>").replace(/\*([^*]+)\*/g,"<em>$1</em>");}
 
 /* ---------- settings (persisted) ---------- */
+/* Defaults match the December training outline format (measured from the
+   printed outline): Letter, 11pt Century Schoolbook, black outline with
+   bold Roman points and hanging indents, blue (#0000FF) verse blocks below
+   each point at the point-text indent, bold abbreviated reference joined
+   to the text by an em dash, superscript bold verse numbers (first verse
+   unnumbered, as in print), justified, centered Message/title/Scripture
+   Reading header. Long passages are shown in full (the training inserts
+   them all); they stay flagged in Verses/Review as an advisory. */
 var DEFAULTS={placement:"below",version:"rcv",contextTracking:true,chapterMentions:false,
-  longChapter:4,longRange:5,longBehavior:"ask",truncateTo:3,indentMode:"original",
+  longChapter:4,longRange:5,longBehavior:"all",truncateTo:3,indentMode:"training",
   pathLabels:"off",pathStyle:"compact",sidebarHidden:false,apiBase:"http://localhost:3000",
-  source:"version",preset:"quote-bar",
-  verseStyle:{refPosition:"before",refBold:true,italic:false,block:"quote-bar",verseNumbers:true,
-    numberStyle:"sup",density:"comfortable",labelStyle:"full",quotes:false,translationLabel:false,
+  source:"version",preset:"training",format:"training",
+  verseStyle:{refPosition:"same-line",refBold:true,italic:false,block:"training",verseNumbers:true,
+    numberStyle:"sup",density:"comfortable",labelStyle:"abbr",quotes:false,translationLabel:false,
     spacing:"normal",removeBrackets:false}};
 var settings=JSON.parse(JSON.stringify(DEFAULTS));
 try{var saved=JSON.parse(localStorage.getItem("verse-inserter-settings")||"null");
-  if(saved){for(var k in saved)settings[k]=saved[k];
+  if(saved){
+    /* Saved settings are never silently wiped. Only a device still on the
+       exact old defaults (quote-bar / ask / below / RcV, never customized)
+       moves to the new training defaults; anyone who customized keeps
+       their look (format:"standard") and can pick the Training outline
+       preset or Reset to defaults. API base / source / sidebar survive. */
+    var untouched=saved.format===undefined&&
+      (!saved.preset||saved.preset==="quote-bar")&&
+      (!saved.longBehavior||saved.longBehavior==="ask")&&
+      (!saved.placement||saved.placement==="below")&&
+      (!saved.version||saved.version==="rcv")&&
+      (!saved.verseStyle||!saved.verseStyle.block||saved.verseStyle.block==="quote-bar");
+    for(var k in saved)settings[k]=saved[k];
     settings.verseStyle=Object.assign({},DEFAULTS.verseStyle,saved.verseStyle||{});
+    if(saved.format===undefined){
+      if(untouched){var keepApi=settings.apiBase,keepSrc=settings.source,
+          keepSide=settings.sidebarHidden;
+        settings=JSON.parse(JSON.stringify(DEFAULTS));
+        settings.apiBase=keepApi;settings.source=keepSrc;settings.sidebarHidden=keepSide;
+      }else settings.format="standard";
+      try{localStorage.setItem("verse-inserter-settings",JSON.stringify(settings));}catch(_){}
+    }
     /* Translation label now defaults off (all verses share one version);
        force it off once for previously saved settings. Toggling it back on
        in Customize sticks, since the migration flag is persisted. */
@@ -27,6 +55,64 @@ try{var saved=JSON.parse(localStorage.getItem("verse-inserter-settings")||"null"
       settings.translationLabelMigrated=true;
       try{localStorage.setItem("verse-inserter-settings",JSON.stringify(settings));}catch(_){}}}}catch(_){}
 function saveSettings(){try{localStorage.setItem("verse-inserter-settings",JSON.stringify(settings));}catch(_){}}
+function isTraining(){return settings.format==="training";}
+function applyTrainingDefaults(){
+  var keepApi=settings.apiBase,keepSrc=settings.source,keepSide=settings.sidebarHidden;
+  settings=JSON.parse(JSON.stringify(DEFAULTS));
+  settings.apiBase=keepApi;settings.source=keepSrc;settings.sidebarHidden=keepSide;
+  saveSettings();syncHeaderControls();
+}
+function resetToDefaults(){applyTrainingDefaults();verseTexts={};
+  render();autoFetch();setFetchStatus("Reset to defaults — Training outline format, RcV, verses below each point.");}
+function syncHeaderControls(){
+  var pl=$("placement");if(pl)pl.value=settings.placement;
+  var vp=$("versionPicker");if(vp&&vp.options&&vp.options.length)vp.value=settings.version;
+}
+/* Measured training geometry, pt from the body left edge (x=72 on Letter;
+   right edge x=543). Point text x: Roman 114, A 136, 1 154, a 173,
+   (1) 192, (a) 211 — verse blocks indent to the same x; Scripture
+   Reading verses sit at the body edge (x=72, offset 0). */
+var TRAINING_VERSE_OFFSETS=[42,64,82,101,120,139];
+var TRAINING_FONT='\"Century Schoolbook\",\"New Century Schoolbook\",\"TeX Gyre Schola\",Georgia,serif';
+function trainingCSS(){
+  return ".training-doc{font-family:"+TRAINING_FONT+";font-size:11pt;line-height:13.9pt;"+
+    "color:#000;background:#fff;text-align:justify}"+
+    ".training-doc p{margin:0}"+
+    ".training-doc .hdr-msg{text-align:center;line-height:13.6pt}"+
+    ".training-doc .hdr-title{text-align:center;font-weight:bold;line-height:13.6pt;"+
+    "margin-top:7.1pt;max-width:380pt;margin-left:auto;margin-right:auto}"+
+    ".training-doc .hdr-scr{text-align:center;line-height:13.4pt;margin-top:10.9pt;"+
+    "max-width:400pt;margin-left:auto;margin-right:auto}"+
+    ".training-doc .heading{text-align:center;font-weight:bold;line-height:13.6pt}"+
+    ".training-doc .point{position:relative;text-align:justify;line-height:13.9pt;margin:0}"+
+    ".training-doc .point .lab{position:absolute;left:0}"+
+    ".training-doc .point.lvl0{padding-left:42pt;font-weight:bold}"+
+    ".training-doc .point.lvl0 .lab{width:36pt;text-align:right}"+
+    ".training-doc .point.lvl1{padding-left:64pt}.training-doc .point.lvl1 .lab{left:45pt}"+
+    ".training-doc .point.lvl2{padding-left:82pt}.training-doc .point.lvl2 .lab{left:64.8pt}"+
+    ".training-doc .point.lvl3{padding-left:101pt}.training-doc .point.lvl3 .lab{left:83.8pt}"+
+    ".training-doc .point.lvl4{padding-left:120pt}.training-doc .point.lvl4 .lab{left:102.8pt}"+
+    ".training-doc .point.lvl5{padding-left:139pt}.training-doc .point.lvl5 .lab{left:121.8pt}"+
+    ".training-doc .point.lvl0+.point{margin-top:4pt}"+
+    ".training-doc .hdr-scr+.point{margin-top:9pt}"+
+    ".training-doc .verse-block.training{color:#0000FF;font-size:11pt;text-align:justify;"+
+    "line-height:14.45pt;margin:0 0 8.25pt 0;padding:0;border:0;background:none;border-radius:0}"+
+    ".training-doc .verse-block.training.vscr-first{margin-top:4.7pt}"+
+    ".training-doc .verse-block.training .vref{font-weight:bold;color:#0000FF}"+
+    ".training-doc .verse-block.training sup{font-size:6.48pt;font-weight:bold;color:#0000FF;"+
+    "vertical-align:super;line-height:0}";
+}
+function trainingPageCSS(){
+  return "@page{size:letter;margin:72pt 69pt 60pt 72pt;"+
+    "@bottom-center{content:counter(page);font-family:"+TRAINING_FONT+";font-size:9pt}}"+
+    "@page:first{@bottom-center{content:none}}";
+}
+/* One source for training CSS: preview/final use this injected copy;
+   exports embed trainingCSS() directly. */
+try{var trainingStyleEl=document.createElement("style");
+  trainingStyleEl.id="training-format-style";
+  trainingStyleEl.textContent=trainingCSS();
+  document.head.appendChild(trainingStyleEl);}catch(_){}
 
 /* ---------- document state (persisted) ---------- */
 var doc={text:"",decisions:{},pins:[],manual:[],partSegments:{}};
@@ -433,7 +519,7 @@ function fetchVerses(isRetry){
   }).catch(function(e){fail(e.message+" Retrying automatically…");});
 }
 /* ---------- rendering ---------- */
-function verseBlockHTML(r,forExport,collapsible){
+function verseBlockHTML(r,forExport,collapsible,opts){ /* opts:{level,first,scripture} */
   var vs=settings.verseStyle;
   var data=verseTexts[r.id];
   var label=labelFor(r);
@@ -448,10 +534,15 @@ function verseBlockHTML(r,forExport,collapsible){
     var note="";
     if(trunc&&list.length>trunc){list=list.slice(0,trunc);
       note=" … ["+label+" truncated]";}
-    body=list.map(function(v){
+    var trainingBlock=vs.block==="training";
+    body=list.map(function(v,vi){
       var num="";
-      if(vs.verseNumbers&&v.verse!=null&&(list.length>1||r.wholeChapter)){
-        num=vs.numberStyle==="sup"?"<sup>"+v.verse+"</sup> ":
+      /* Training print leaves the first verse unnumbered (the reference
+         head gives it); later verses get superscript bold numbers
+         attached to the following word. */
+      if(vs.verseNumbers&&v.verse!=null&&(list.length>1||r.wholeChapter)&&
+         !(trainingBlock&&vi===0)){
+        num=vs.numberStyle==="sup"?"<sup>"+v.verse+"</sup>"+(trainingBlock?"":" "):
             vs.numberStyle==="bracket"?"["+v.verse+"] ":""+v.verse+" ";
       }
       return num+esc(displayVerseText(v.text));
@@ -461,33 +552,45 @@ function verseBlockHTML(r,forExport,collapsible){
   var trans=(vs.translationLabel&&data&&data.translation)?" ("+esc(data.translation)+")":"";
   var refHtml="<span class=\"vref\""+(vs.refBold?"":" style=\"font-weight:400\"")+">"+esc(label)+trans+"</span>";
   var inner=vs.refPosition==="after"?body+" — "+refHtml:
-            vs.refPosition==="same-line"?refHtml+": "+body:
+            vs.refPosition==="same-line"?(vs.block==="training"?refHtml+"—"+body:refHtml+": "+body):
             refHtml+"<br>"+body;
   var cls="verse-block"+(vs.block==="plain"?" plain":vs.block==="shaded"?" shaded":
-    vs.block==="centered"?" centered":"");
+    vs.block==="centered"?" centered":vs.block==="training"?" training":"");
+  if(vs.block==="training"&&opts&&opts.first&&opts.scripture)cls+=" vscr-first";
   var style=vs.italic?"font-style:italic":"";
+  if(vs.block==="training"){
+    var lvl=opts&&opts.level!=null?opts.level:-1;
+    var off=lvl>=0?TRAINING_VERSE_OFFSETS[Math.min(lvl,5)]:0;
+    style=(style?style+";":"")+"margin-left:"+off+"pt";
+  }
   if(collapsible){
     return "<details class=\""+cls+"\" open"+(style?" style=\""+style+"\"":"")+
       "><summary>"+refHtml+"</summary><div class=\"vbody\">"+body+"</div></details>";
   }
   return "<div class=\""+cls+"\""+(style?" style=\""+style+"\"":"")+">"+inner+"</div>";
 }
-function verseBlockText(r){
+function verseBlockText(r,opts){ /* opts:{level,scripture} */
   var vs=settings.verseStyle;
   var data=verseTexts[r.id];
   var label=labelFor(r);
-  if(!data)return "    ["+label+" — verse text unavailable]";
-  if(data.error)return "    ["+label+" — "+data.error+"]";
+  var trainingBlock=vs.block==="training";
+  /* Txt indent mirrors the point-text column (3 spaces per level in the
+     usual outline txt); Scripture Reading verses are flush. */
+  var ind=trainingBlock?(opts&&opts.level>=0?Array(opts.level*3+4).join(" "):""):"    ";
+  if(!data)return ind+"["+label+" — verse text unavailable]";
+  if(data.error)return ind+"["+label+" — "+data.error+"]";
   var list=applySegment(r,data.verses.slice()),trunc=truncateCount(r),note="";
   if(trunc&&list.length>trunc){list=list.slice(0,trunc);note=" … ["+label+" truncated]";}
-  var body=list.map(function(v){
-    return (vs.verseNumbers&&v.verse!=null&&list.length>1?v.verse+" ":"")+displayVerseText(v.text);
+  var body=list.map(function(v,vi){
+    return (vs.verseNumbers&&v.verse!=null&&list.length>1&&!(trainingBlock&&vi===0)?
+      v.verse+" ":"")+displayVerseText(v.text);
   }).join(" ")+note;
   if(vs.quotes)body="“"+body+"”";
   var trans=(vs.translationLabel&&data.translation)?" ("+data.translation+")":"";
-  if(vs.refPosition==="after")return "    "+body+" — "+label+trans;
-  if(vs.refPosition==="same-line")return "    "+label+trans+": "+body;
-  return "    "+label+trans+"\n    "+body;
+  if(vs.refPosition==="after")return ind+body+" — "+label+trans;
+  if(vs.refPosition==="same-line")
+    return ind+label+trans+(trainingBlock?"—":": ")+body;
+  return ind+label+trans+"\n"+ind+body;
 }
 function paragraphs(){
   /* split into paragraphs keeping offsets */
@@ -508,6 +611,43 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
     lineOfPara.push(count);});
   var activeRefs=detected.refs.filter(function(r){return showText(r);});
   function refsIn(p){return activeRefs.filter(function(r){return r.start>=p.start&&r.start<p.end;});}
+  /* Training header: lines before the first point — "Message One" roman
+     centered, title bold centered, "Scripture Reading: …" roman centered.
+     A leading ALL-CAPS banner stays a heading. */
+  var headerRoles={};
+  if(isTraining()){
+    var seenMsg=false,seenScr=false;
+    for(var hi=0;hi<lines.length;hi++){
+      var hl=lines[hi],ht=(hl.text||"").trim();
+      if(hl.kind==="point")break;
+      if(!ht)continue;
+      if(/^Scripture Reading\b/i.test(ht)){headerRoles[hi]="scr";seenScr=true;continue;}
+      if(seenScr)break;
+      if(/^Message\s+\S+\s*:\s*\S/.test(ht)&&!seenMsg){headerRoles[hi]="msgtitle";seenMsg=true;continue;}
+      if(/^Message\s+\S+$/.test(ht)&&!seenMsg){headerRoles[hi]="msg";seenMsg=true;continue;}
+      if(seenMsg){headerRoles[hi]="title";continue;}
+    }
+  }
+  function levelForRef(r){
+    var idx=doc.text.slice(0,r.start).split("\n").length-1;
+    for(var i=idx;i>=0;i--){
+      var l=lines[i];if(!l)continue;
+      if(headerRoles[i]==="scr"||/^\s*Scripture Reading\b/i.test(l.text||""))
+        return {level:-1,scripture:true};
+      if(l.kind==="point")return {level:l.level,scripture:false};
+      if(l.kind==="heading")return {level:-1,scripture:false};
+    }
+    return {level:-1,scripture:false};
+  }
+  function verseOpts(r,first){var o=levelForRef(r);o.first=!!first;return o;}
+  function verseGroupHTML(rs){
+    return rs.map(function(r,i){
+      return verseBlockHTML(r,mode!=="preview",
+        mode==="cleanview"&&!isTraining(),verseOpts(r,i===0));}).join("");
+  }
+  function verseGroupText(rs){
+    return rs.map(function(r){return verseBlockText(r,verseOpts(r));}).join("\n\n");
+  }
   function paraHTML(p,pi){
     var ls=p.text.split("\n");
     return ls.map(function(line,li){
@@ -527,6 +667,26 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
           paths[globalLine].dotted:paths[globalLine].compact)+"</span> ";
       }
       var lineStart=p.start+p.text.split("\n").slice(0,li).join("\n").length+(li?1:0);
+      if(isTraining()){
+        var role=headerRoles[globalLine];
+        if(role==="msgtitle"){
+          var mm=line.trim().match(/^(Message\s+\S+)\s*:\s*(.+)$/);
+          if(mm)return "<p class=\"hdr-msg\">"+esc(mm[1])+"</p>"+
+            "<p class=\"hdr-title\">"+inlineFmt(mm[2])+"</p>";
+        }
+        if(role)return "<p class=\"hdr-"+role+"\">"+
+          highlightLine(line.trim(),lineStart+(line.length-line.trimStart().length),mode)+"</p>";
+        if(cls.kind==="point"){
+          var contentStart=line.length-(cls.content||"").length;
+          return "<p class=\"point lvl"+Math.min(cls.level,5)+"\">"+prefix+
+            "<span class=\"lab\">"+esc(cls.marker||"")+"</span>"+
+            highlightLine(cls.content||"",lineStart+contentStart,mode)+"</p>";
+        }
+        if(cls.kind==="heading")return "<p class=\"heading\">"+
+          highlightLine(line,lineStart,mode)+"</p>";
+        if(!line.trim())return "";
+        return "<p>"+highlightLine(line,lineStart,mode)+"</p>";
+      }
       var html=prefix+highlightLine(line,lineStart,mode);
       if(cls.kind==="heading")return "<p class=\"heading\">"+html+"</p>";
       return "<p class=\""+(cls.kind==="point"?"point":"")+"\" style=\"margin-left:"+indent+"em\">"+html+"</p>";
@@ -563,8 +723,8 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
   }
   var placement=settings.placement;
   var htmlParts=[],textParts=[];
-  function collectedHTML(){return activeRefs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join("");}
-  function collectedText(){return activeRefs.map(verseBlockText).join("\n\n");}
+  function collectedHTML(){return verseGroupHTML(activeRefs);}
+  function collectedText(){return verseGroupText(activeRefs);}
   if(placement==="top"||placement==="newpage-before"){
     htmlParts.push(collectedHTML());textParts.push(collectedText());
     if(placement==="newpage-before"){htmlParts.push("<hr style=\"page-break-after:always\">");textParts.push("\f");}
@@ -572,25 +732,26 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
   paras.forEach(function(p,pi){
     var rs=refsIn(p);
     if(placement==="above"&&rs.length){
-      htmlParts.push(rs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join(""));
-      textParts.push(rs.map(verseBlockText).join("\n\n"));
+      htmlParts.push(verseGroupHTML(rs));
+      textParts.push(verseGroupText(rs));
     }
     htmlParts.push(paraHTML(p,pi));
     textParts.push(p.text.replace(/\*\*([^*]+)\*\*/g,"$1").replace(/\*([^*]+)\*/g,"$1"));
     if(placement==="inline"&&rs.length){
-      htmlParts.push(rs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join(""));
-      textParts.push(rs.map(verseBlockText).join("\n\n"));
+      htmlParts.push(verseGroupHTML(rs));
+      textParts.push(verseGroupText(rs));
     }
     if(placement==="below"&&rs.length){
-      htmlParts.push(rs.map(function(r){return verseBlockHTML(r,mode!=="preview",mode==="cleanview");}).join(""));
-      textParts.push(rs.map(verseBlockText).join("\n\n"));
+      htmlParts.push(verseGroupHTML(rs));
+      textParts.push(verseGroupText(rs));
     }
   });
   if(placement==="bottom"||placement==="newpage-after"){
     if(placement==="newpage-after"){htmlParts.push("<hr style=\"page-break-before:always\">");textParts.push("\f");}
     htmlParts.push(collectedHTML());textParts.push(collectedText());
   }
-  return {html:"<div class=\"density-"+settings.verseStyle.density+"\">"+htmlParts.join("")+"</div>",
+  return {html:"<div class=\"density-"+settings.verseStyle.density+
+           (isTraining()?" training-doc":"")+"\">"+htmlParts.join("")+"</div>",
           text:textParts.filter(Boolean).join("\n\n")+"\n"};
 }
 function render(){
@@ -1299,6 +1460,7 @@ function openPinDialog(offset,book,chapter,mode,anchor){if(anchor)lastRefAnchor=
 
 /* ---------- customize verses ---------- */
 var PRESETS=[
+ {id:"training",name:"Training outline",style:{block:"training",refPosition:"same-line",refBold:true,italic:false,quotes:false,verseNumbers:true,numberStyle:"sup",density:"comfortable",labelStyle:"abbr",translationLabel:false,removeBrackets:false}},
  {id:"simple",name:"Simple text",style:{block:"plain",refPosition:"same-line",refBold:false,italic:false,quotes:false}},
  {id:"classic",name:"Classic blockquote",style:{block:"plain",refPosition:"before",refBold:true,italic:true,quotes:false}},
  {id:"quote-bar",name:"Quote bar",style:{block:"quote-bar",refPosition:"before",refBold:true,italic:false,quotes:false}},
@@ -1325,7 +1487,8 @@ function sampleHTML(styleOverride){
   verseTexts=SAMPLE_TEXTS;
   var html=SAMPLE_REFS.map(function(r){return verseBlockHTML(r);}).join("");
   settings.verseStyle=keep;verseTexts=keepTexts;
-  return "<div class=\"density-"+(styleOverride&&styleOverride.density||keep.density)+"\">"+html+"</div>";
+  return "<div class=\"density-"+(styleOverride&&styleOverride.density||keep.density)+
+    (settings.verseStyle.block==="training"?" training-doc":"")+"\">"+html+"</div>";
 }
 function renderCustomize(){
   $("presetBoard").innerHTML=PRESETS.map(function(p){
@@ -1336,9 +1499,11 @@ function renderCustomize(){
     card.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();choosePreset(card);}};
     function choosePreset(card){
       var p=PRESETS.filter(function(x){return x.id===card.dataset.preset;})[0];
-      settings.preset=p.id;
-      settings.verseStyle=Object.assign({},settings.verseStyle,p.style);
-      saveSettings();renderCustomize();render();}
+      if(p.id==="training"){applyTrainingDefaults();}
+      else{settings.preset=p.id;settings.format="standard";
+        settings.verseStyle=Object.assign({},settings.verseStyle,p.style);
+        saveSettings();}
+      renderCustomize();render();}
   });
   var vs=settings.verseStyle;
   function sel(id,label,options,val){
@@ -1348,7 +1513,7 @@ function renderCustomize(){
   function chk(id,label,val){
     return "<label class=\"row\"><input type=\"checkbox\" id=\""+id+"\""+(val?" checked":"")+"> "+label+"</label>";}
   $("granular").innerHTML=
-    sel("gBlock","Block style",[["quote-bar","Quote bar"],["plain","Plain paragraph"],["shaded","Shaded"],["centered","Centered"]],vs.block)+
+    sel("gBlock","Block style",[["training","Training outline (blue)"],["quote-bar","Quote bar"],["plain","Plain paragraph"],["shaded","Shaded"],["centered","Centered"]],vs.block)+
     sel("gRefPos","Reference position",[["before","Own line before"],["same-line","Same line"],["after","After the text"]],vs.refPosition)+
     sel("gDensity","Density",[["comfortable","Comfortable"],["compact","Compact"],["compressed","Compressed"]],vs.density)+
     sel("gLabel","Reference label",[["full","Full book name"],["abbr","Abbreviation"],["aswritten","As written in the text"]],vs.labelStyle)+
@@ -1361,7 +1526,10 @@ function renderCustomize(){
   $("customSample").innerHTML=sampleHTML(null);
   [["gBlock","block"],["gRefPos","refPosition"],["gDensity","density"],
    ["gLabel","labelStyle"],["gNumbers","numberStyle"]].forEach(function(pair){
-    $(pair[0]).onchange=function(){settings.verseStyle[pair[1]]=this.value;
+    $(pair[0]).onchange=function(){
+      if(pair[1]==="block"&&this.value==="training"){applyTrainingDefaults();
+        renderCustomize();render();return;}
+      settings.verseStyle[pair[1]]=this.value;
       settings.preset="custom";saveSettings();renderCustomize();render();};});
   [["gRefBold","refBold"],["gItalic","italic"],["gShowNumbers","verseNumbers"],
    ["gQuotes","quotes"],["gTranslation","translationLabel"],["gBrackets","removeBrackets"]].forEach(function(pair){
@@ -1385,7 +1553,7 @@ function renderSettings(){
     num("sLongChapter","Whole chapter is long if more than N verses",settings.longChapter)+
     num("sLongRange","Range is long if more than N verses",settings.longRange)+
     sel("sLongBehavior","Long passages by default",
-      [["ask","Ask each time — show all until I decide"],["all","Always show all"],
+      [["all","Always show all (training default)"],["ask","Ask each time — show all until I decide"],
        ["none","Always show none (reference only)"],["truncate","Truncate (opt-in)"]],settings.longBehavior)+
     num("sTruncateTo","Truncate to first N verses",settings.truncateTo)+
     sel("sSource","Verse text source",[["version","Bible version (above)"],["api","My verse API"]],settings.source)+
@@ -1422,7 +1590,9 @@ function renderOutline(){
       options.map(function(o){return "<option value=\""+o[0]+"\""+(String(o[0])===String(val)?" selected":"")+">"+o[1]+"</option>";}).join("")+
       "</select></div>";}
   $("outlineGrid").innerHTML=
-    sel("oIndent","Indentation",[["original","Original"],["flat","Flat"],["extend","Extended"]],settings.indentMode)+
+    sel("oFormat","Document format",[["training","Training outline (exact print format)"],
+      ["standard","Standard"]],settings.format||"standard")+
+    sel("oIndent","Indentation",[["training","Training (hanging, measured)"],["original","Original"],["flat","Flat"],["extend","Extended"]],settings.indentMode)+
     sel("oPath","Outline path labels",[["off","Off"],["full","Full path on every point"],
       ["from-abc","From A-B-C level down"],["abc-only","A-B-C level only"]],settings.pathLabels)+
     sel("oPathStyle","Path label style",[["compact","Compact (IA3)"],["dotted","Dotted (I.A.3)"]],settings.pathStyle);
@@ -1430,7 +1600,18 @@ function renderOutline(){
     "Path labels are off \u2014 outline points show only their own numeral (I. A. 1.).":
     "Example path label: "+(settings.pathStyle==="dotted"?"I.A.3":"IA3")+
     " (Roman numeral I, point A, sub-point 3).";
-  [["oIndent","indentMode"],["oPath","pathLabels"],["oPathStyle","pathStyle"]].forEach(function(pair){
+  $("oFormat").onchange=function(){
+    if(this.value==="training")applyTrainingDefaults();
+    else{settings.format="standard";if(settings.preset==="training")settings.preset="custom";
+      saveSettings();}
+    renderOutline();render();};
+  $("oIndent").onchange=function(){
+    if(this.value==="training"){applyTrainingDefaults();}
+    else{settings.indentMode=this.value;
+      if(isTraining()){settings.format="standard";settings.preset="custom";}
+      saveSettings();}
+    renderOutline();render();};
+  [["oPath","pathLabels"],["oPathStyle","pathStyle"]].forEach(function(pair){
     $(pair[0]).onchange=function(){settings[pair[1]]=this.value;saveSettings();renderOutline();render();};});
 }
 
@@ -1496,6 +1677,13 @@ function download(name,content,type){
 }
 function exportHTML(){
   var out=renderDocument("result");
+  if(isTraining()){
+    return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Verse Inserter result</title>"+
+      "<style>"+trainingPageCSS()+
+      "body{margin:2rem auto;width:471pt;max-width:calc(100% - 2rem);background:#fff}"+
+      "@media print{body{margin:0;width:auto;max-width:none}}"+
+      trainingCSS()+"hr{border:0}</style></head><body>"+out.html+"</body></html>";
+  }
   return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Verse Inserter result</title>"+
     "<style>body{font:16px/1.6 Georgia,serif;max-width:760px;margin:2rem auto;padding:0 1rem}"+
     ".heading{font-weight:bold;text-align:center}.verse-block{margin:.5em 0 .5em 1.2em;"+
@@ -1510,6 +1698,24 @@ function exportWord(){
   var out=renderDocument("result");
   var body=out.html.replace(/<hr[^>]*>/g,
     "<br clear=\"all\" style=\"page-break-before:always\">");
+  if(isTraining()){
+    return "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" "+
+      "xmlns:w=\"urn:schemas-microsoft-com:office:word\" "+
+      "xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta charset=\"utf-8\">"+
+      "<title>Verse Inserter result</title>"+
+      "<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->"+
+      "<style>@page Section1{size:8.5in 11in;margin:72pt 69pt 60pt 72pt;"+
+      "mso-title-page:yes;mso-footer:f1;mso-first-footer:f0}"+
+      "div.Section1{page:Section1}body{font:11pt/13.9pt "+TRAINING_FONT+"}"+
+      trainingCSS()+
+      ".chip{border:1pt solid #999;border-radius:8pt;padding:0 .4em;font-size:.8em;color:#555}"+
+      "</style></head><body><div class=\"Section1\">"+body+"</div>"+
+      "<div style=\"mso-element:footer\" id=\"f1\"><p align=\"center\" "+
+      "style=\"font:9pt "+TRAINING_FONT.replace(/"/g,"'")+"\">"+
+      "<span style=\"mso-field-code:' PAGE '\"></span></p></div>"+
+      "<div style=\"mso-element:footer\" id=\"f0\"><p></p></div>"+
+      "</body></html>";
+  }
   return "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" "+
     "xmlns:w=\"urn:schemas-microsoft-com:office:word\" "+
     "xmlns=\"http://www.w3.org/TR/REC-html40\"><head><meta charset=\"utf-8\">"+
@@ -1529,11 +1735,32 @@ function printPDF(){
   if(Date.now()-lastPrintAt<1500)return;
   lastPrintAt=Date.now();
   view="result";render();
+  if(isTraining()&&!document.getElementById("trainingPageStyle")){
+    var st=document.createElement("style");st.id="trainingPageStyle";
+    st.textContent=trainingPageCSS();document.head.appendChild(st);
+  }
   setFetchStatus("Opening print \u2014 choose \u201cSave as PDF\u201d as the destination.");
   setTimeout(function(){window.print();},60);
 }
 function cleanViewHTML(){
   var out=renderDocument("cleanview");
+  if(isTraining()){
+    return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
+      "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"+
+      "<title>Verse Inserter \u2014 final result</title>"+
+      "<style>"+trainingPageCSS()+
+      "body{margin:0 auto;padding:1.2rem 1rem 3rem;background:#f7f8fc;"+
+      "width:471pt;max-width:calc(100% - 2rem)}"+
+      ".bar{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;"+
+      "font:14px system-ui,sans-serif;color:#68738a}"+
+      ".sheet{background:#fff;border:1px solid #dfe3ee;padding:1.4rem 1.6rem}"+
+      trainingCSS()+
+      "hr{border:0}@media print{.bar{display:none}body{background:#fff;padding:0;width:auto;max-width:none}"+
+      ".sheet{border:0;padding:0}}"+
+      "</style></head><body>"+
+      "<div class=\"bar\"><span>Final result \u2014 Training outline format.</span></div>"+
+      "<div class=\"sheet\">"+out.html+"</div></body></html>";
+  }
   return "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"+
     "<title>Verse Inserter \u2014 final result</title>"+
@@ -1576,6 +1803,19 @@ function openCleanView(){
   if(!win){setFetchStatus("Pop-up blocked \u2014 allow pop-ups to open the final result.");}
   setTimeout(function(){URL.revokeObjectURL(url);},60000);
 }
+/* Exposed for tests (tests/training-defaults.test.js) and debugging. */
+window.VerseInserterApp={DEFAULTS:DEFAULTS,PRESETS:PRESETS,
+  getSettings:function(){return settings;},
+  trainingCSS:trainingCSS,trainingPageCSS:trainingPageCSS,
+  exportHTML:exportHTML,exportWord:exportWord,cleanViewHTML:cleanViewHTML,
+  renderDocument:renderDocument,
+  _test:{applyTrainingDefaults:applyTrainingDefaults,resetToDefaults:resetToDefaults,
+    setDocument:function(text,texts){
+      doc={text:text,decisions:{},pins:[],manual:[],partSegments:{}};
+      detected=VI.detect(text,{contextTracking:settings.contextTracking,
+        chapterMentions:settings.chapterMentions,pins:[],
+        longChapter:settings.longChapter,longRange:settings.longRange});
+      verseTexts=texts||{};return detected;}}};
 
 
 /* Quick dismiss for every panel/dialog/menu: x, backdrop, Esc, focus return */
@@ -1685,6 +1925,8 @@ $("customizeBtn").onclick=function(){renderCustomize();$("customizeDialog").show
 $("customizeClose").onclick=function(){$("customizeDialog").close();};
 $("settingsBtn").onclick=function(){renderSettings();$("settingsDialog").showModal();};
 $("settingsClose").onclick=function(){$("settingsDialog").close();};
+Array.prototype.forEach.call(document.querySelectorAll(".reset-defaults"),function(b){
+  b.onclick=function(){resetToDefaults();renderCustomize();renderSettings();renderOutline();};});
 $("refDialogClose").onclick=function(){$("refDialog").close();};
 $("copyBtn").onclick=function(){
   var out=renderDocument("result");
@@ -1835,7 +2077,7 @@ var extendedSteps=[
   target:function(){return $("outlineBtn");},
   before:tourHideSidebar},
  {title:"Customize in depth",
-  body:"Design-board presets: simple text, classic blockquote, quote bar, shaded card, reference-first bold, reference-after, inline footnote, minimal, centered display, compressed — each card showing verses from different passages stacked. Fine-tune with a live sample: block style, reference position, label style (full name, abbreviation, or as written in the text), verse numbers and their style, density, bold reference, italic text, quotation marks, removing the [ ] brackets (the words stay), and showing the translation label.",
+  body:"Design-board presets: Training outline (the default — exact training print format, blue verses below each point), simple text, classic blockquote, quote bar, shaded card, reference-first bold, reference-after, inline footnote, minimal, centered display, compressed — each card showing verses from different passages stacked. Fine-tune with a live sample: block style, reference position, label style (full name, abbreviation, or as written in the text), verse numbers and their style, density, bold reference, italic text, quotation marks, removing the [ ] brackets (the words stay), and showing the translation label.",
   target:function(){return $("customizeBtn");},
   before:tourHideSidebar},
  {title:"Settings",
@@ -1843,7 +2085,7 @@ var extendedSteps=[
   target:function(){return $("settingsBtn");},
   before:tourHideSidebar},
  {title:"Save as in depth",
-  body:"Copy result is a rich copy — formatting survives pasting into Word or Docs. Downloads: .txt, .html, Word (.doc), and PDF via print (choose \u201cSave as PDF\u201d), with new-page placements honored as page breaks. Long passages still undecided are included in full, and the banner in Fix detections reminds you.",
+  body:"Copy result is a rich copy — formatting survives pasting into Word or Docs. Downloads: .txt, .html, Word (.doc), and PDF via print (choose \u201cSave as PDF\u201d), with new-page placements honored as page breaks. Long passages are included in full by default (training format); change that in Settings if you want to be asked.",
   target:function(){return $("saveAsBtn");},
   before:tourHideSidebar},
  {title:"Offline, remembered, help",
