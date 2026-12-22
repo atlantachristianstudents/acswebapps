@@ -143,12 +143,53 @@ function detect(text, opts){
       r.flags.push({type:"context",reason:"Book/chapter context was set "+(r.para-ctx.para)+" paragraphs earlier ("+(ctx.source||"")+") — still right, or reset here?"});
   }
 
+
+  /* Continuations after any ref: ", 18" / "; 5:3" / ", 9-10" same book.
+     Must not swallow a numbered book ("; 1 Pet. 1:2" is a new full ref):
+     a bare continuation number is followed by , ; . ) ] or : (not :digit)
+     or a range. Chapter updates carry to later comma verses. */
+  function addContinuations(book, chapter, end, paren){
+    var contRe=/^([,;]\s*)(\d{1,3})(?::(\d{1,3}))?([a-d])?(?:\s*[-–—]\s*(\d{1,3})([a-d])?)?(?=$|\s*[,;.)\]]|\s*:(?!\d)|\s+[-–—])/;
+    var guard=0, cm, tail=text.slice(end,end+24);
+    while((cm=tail.match(contRe))&&guard++<12){
+      var cs=end+cm[1].length, ce=end+cm[0].length;
+      if(cm[3]) chapter=+cm[2];
+      var vs=cm[3]?+cm[3]:+cm[2];
+      var cr=addRef({start:cs,end:ce,text:cm[0].trim(),book:book,
+        chapter:chapter,verseStart:vs,verseEnd:cm[5]?+cm[5]:vs,
+        half:cm[4]||cm[6]||null,partStart:cm[4]||null,partEnd:cm[6]||null,
+        inferred:true,parenthetical:paren,
+        asWritten:BOOKS[book][1]+" "+chapter+":"+vs+(cm[4]||"")+(cm[5]?"-"+cm[5]+(cm[6]||""):"")});
+      longFlag(cr);
+      end=ce; tail=text.slice(end,end+24);
+    }
+    if(guard>1){ ctx.book=book; ctx.chapter=chapter; }
+    return end;
+  }
+  /* Outline-level context: bare refs in an A. point inherit the book
+     context as of the end of its Roman point, not whatever a sibling
+     A. point cited last (e.g. Message Two: Rom. throughout, sibling
+     cites Psa.). Deeper levels keep sibling context (I.B.4 "v. 2"
+     inherits S.S. from I.B.3). */
+  var prevLevel=-1, parentCtx={}, scanPos=0;
+  function outlineTransitions(upto){
+    var seg=text.slice(scanPos,upto), mm;
+    var mre=/\n([ ]*)([IVX]{1,6}|[A-Z]|\d{1,3}|[a-z])\.\s/g;
+    while((mm=mre.exec(seg))!==null){
+      var lvl=mm[1].length>=3?Math.min(3,Math.round(mm[1].length/3)):markerLevel(mm[2]+".");
+      if(lvl>prevLevel){ parentCtx[lvl]={book:ctx.book,chapter:ctx.chapter,para:ctx.para,source:ctx.source}; }
+      else if(lvl<=1&&parentCtx[lvl]){ ctx.book=parentCtx[lvl].book; }
+      prevLevel=lvl;
+    }
+    scanPos=upto;
+  }
+
   /* Master scanning regex. Order matters. */
   var re=new RegExp([
     /* 1 full ref Book C:V[-V| -C:V][a-d] with optional continuation handled later */
     "(?<full>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<fc>\\d{1,3}):(?<fv>\\d{1,3})(?<fh>[a-d])?(?:\\s*[-–—]\\s*(?:(?<fec>\\d{1,3}):)?(?<fev>\\d{1,3})(?<feh>[a-d])?)?)",
     /* 2 book + chapter only: Book C (not followed by : or digit) */
-    "(?<bookchap>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<bcc>\\d{1,3})(?!\\s*[:\\d]))",
+    "(?<bookchap>\\b"+BOOK_RE_SRC+"\\.?\\s+(?<bcc>\\d{1,3})(?!\\s*:\\d|\\d))",
     /* 3 book of X / in X mention */
     "(?<mention>\\b(?:[Bb]ook of|[Ii]n the book of)\\s+"+BOOK_RE_SRC+"\\b|\\b[Ii]n\\s+"+BOOK_RE_SRC+"\\b(?=\\s+(?:we|there|chapter)\\b))",
     /* 4 chapter N verse M / chapter N */
@@ -156,7 +197,7 @@ function detect(text, opts){
     /* 5 bare verse(s) N[-M], v. N, vv. N-M */
     "(?<bareverse>\\b(?:[Vv]erses?\\s+|vv?\\.\\s*)(?<bvv>\\d{1,3})(?<bvh>[a-d])?(?:\\s*[-–—]\\s*(?<bve>\\d{1,3})(?<bveh>[a-d])?)?)",
     /* 6 bare C:V[-V] (parenthetical or standalone) */
-    "(?<barecv>\\(\\s*(?<bcvc>\\d{1,3}):(?<bcvv>\\d{1,3})(?<bcvh>[a-d])?(?:\\s*[-–—]\\s*(?<bcve>\\d{1,3}))?\\s*\\)|(?<![\\d:])(?<bcvc2>\\d{1,3}):(?<bcvv2>\\d{1,3})(?<bcvh2>[a-d])?(?:\\s*[-–—]\\s*(?<bcve2>\\d{1,3}))?(?![\\d:]))"
+    "(?<barecv>\\(\\s*(?<bcvc>\\d{1,3}):(?<bcvv>\\d{1,3})(?<bcvh>[a-d])?(?:\\s*[-–—]\\s*(?<bcve>\\d{1,3}))?\\s*\\)|(?<![\\d:])(?<bcvc2>\\d{1,3}):(?<bcvv2>\\d{1,3})(?<bcvh2>[a-d])?(?:\\s*[-–—]\\s*(?<bcve2>\\d{1,3}))?(?!\\d|:\\d))"
   ].join("|"),"g");
 
   var pinIdx=0, m;
@@ -168,6 +209,7 @@ function detect(text, opts){
     }
     /* skip page markers [409] — regex never matches them, but guard overlaps */
     if(refs.length&&start<refs[refs.length-1].end) continue;
+    outlineTransitions(start);
     var paren=inParens(start);
 
     if(g.full){
@@ -183,22 +225,12 @@ function detect(text, opts){
       if(g.fh||g.feh) r.flags.push({type:"part",reason:"Partial-verse citation ("+m[0]+") — confirm which portion of the verse it points to."});
       if(r.endChapter&&r.endChapter!==r.chapter) r.flags.push({type:"verse",reason:"Range crosses chapters."});
       longFlag(r);
-      if(!(paren&&ctx.book!==null&&ctx.book!==bi)){
+      var isCf=/cf\.\s*$/.test(text.slice(Math.max(0,start-6),start));
+      if(isCf) r.flags.push({type:"cf",reason:"“cf.” reference — compare; may not need verse text inserted."});
+      if(!isCf&&!(paren&&ctx.book!==null&&ctx.book!==bi)){
         ctx={book:bi,chapter:r.chapter,para:r.para,source:m[0]};
       }
-      /* continuations: ", 18" or "; 5:3" right after */
-      var tail=text.slice(end,end+24), cm;
-      var contRe=/^([,;]\s*)(\d{1,3})(?::(\d{1,3}))?(?:\s*[-–—]\s*(\d{1,3}))?/;
-      var guard=0;
-      while((cm=tail.match(contRe))&&guard++<4){
-        var cs=end+cm[1].length, ce=end+cm[0].length;
-        var cr=addRef({start:cs,end:ce,text:cm[0].trim(),book:bi,
-          chapter:cm[3]?+cm[2]:r.chapter,verseStart:cm[3]?+cm[3]:+cm[2],
-          verseEnd:cm[4]?+cm[4]:(cm[3]?+cm[3]:+cm[2]),inferred:true,parenthetical:paren,
-          asWritten:BOOKS[bi][1]+" "+(cm[3]?cm[2]+":"+cm[3]:r.chapter+":"+cm[2])});
-        longFlag(cr);
-        end=ce; re.lastIndex=end; tail=text.slice(end,end+24);
-      }
+      end=addContinuations(bi,r.chapter,end,paren); re.lastIndex=end;
     }
     else if(g.bookchap){
       var bp=m[0].match(new RegExp("^"+BOOK_RE_SRC+"\\.?","i"))[0];
@@ -210,6 +242,14 @@ function detect(text, opts){
         /* "Joshua 5 fell" style — still likely a chapter ref in ministry text; flag it */
       }
       var para=paraOf(start);
+      if(SINGLE_CHAPTER[bj]){
+        /* "2 John 9" / "Jude 3": number is the verse, chapter is 1 */
+        var sr=addRef({start:start,end:end,text:m[0],book:bj,chapter:1,
+          verseStart:+g.bcc,verseEnd:+g.bcc,inferred:false,parenthetical:paren,
+          asWritten:BOOKS[bj][1]+" "+g.bcc});
+        ctx={book:bj,chapter:1,para:para,source:m[0]};
+        continue;
+      }
       if(!(paren&&ctx.book!==null&&ctx.book!==bj))
         ctx={book:bj,chapter:+g.bcc,para:para,source:m[0]};
       mentions.push({start:start,end:end,text:m[0],book:bj,chapter:+g.bcc,para:para});
@@ -273,6 +313,7 @@ function detect(text, opts){
             (g.bve?"-"+g.bve+(g.bveh||""):"")});
         if(g.bvh||g.bveh) r5.flags.push({type:"part",reason:"Partial-verse citation — confirm which portion of the verse it points to."});
         contextAgeFlag(r5); longFlag(r5);
+        end=addContinuations(ctx.book,ctx.chapter,end,paren); re.lastIndex=end;
       }
     }
     else if(g.barecv){
@@ -294,6 +335,7 @@ function detect(text, opts){
       contextAgeFlag(r6); longFlag(r6);
       /* bare C:V in current book sets chapter context (e.g. (5:13) then (v. 14)) */
       ctx.chapter=bc; ctx.para=r6.para; ctx.source=m[0];
+      end=addContinuations(ctx.book,bc,end,paren); re.lastIndex=end;
     }
   }
   return {refs:refs,mentions:mentions};
