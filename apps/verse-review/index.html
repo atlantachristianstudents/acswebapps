@@ -74,7 +74,7 @@
 const KEY='verse-review-v1',TRANSLATION_KEY='verse-review-translation',TRANSLATIONS={kjv:'King James Version (KJV)',asv:'American Standard Version (ASV)',web:'World English Bible (WEB)'};
 let verses=[];try{verses=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(verses))verses=[]}catch(_){verses=[]}
 let current=null,revealed=false,undoStack=[],redoStack=[],pendingDelete=null,deleteReturnFocus=null,selectedIds=new Set(),selectionAnchor=null;
-const $=id=>document.getElementById(id),save=()=>{try{localStorage.setItem(KEY,JSON.stringify(verses));return true}catch(_){return false}},day=86400000,NOT_SAVED='Not saved. Storage for these apps is full on this device.';
+const $=id=>document.getElementById(id),save=()=>{try{localStorage.setItem(KEY,JSON.stringify(verses));return true}catch(_){return false}},day=86400000,NOT_SAVED='Not saved. Browser storage is unavailable or full.';
 $('translation').value=localStorage.getItem(TRANSLATION_KEY)||'kjv';$('translation').addEventListener('change',()=>localStorage.setItem(TRANSLATION_KEY,$('translation').value));
 function historyButtons(){$('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;$('deleteSelected').disabled=!selectedIds.size;$('deleteSelected').textContent=selectedIds.size?'Delete selected ('+selectedIds.size+')':'Delete selected'}
 function snapshot(){undoStack.push(JSON.stringify(verses));if(undoStack.length>50)undoStack.shift();redoStack=[];historyButtons()}
