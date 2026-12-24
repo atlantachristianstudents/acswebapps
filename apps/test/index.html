@@ -2199,7 +2199,7 @@
           const existing = library.verses.find((v) => v.ref === ref);
 
           if (existing) {
-            if (!silentStatus) $("library-status").textContent = ref + " is already in your collection.";
+            if (!silentStatus && !librarySaveFailed) $("library-status").textContent = ref + " is already in your collection.";
             return existing;
           }
 
@@ -2214,7 +2214,10 @@
             last: 0,
           };
           library.verses.push(entry);
-          saveLibrary(library);
+          if (!saveLibrary(library)) {
+            $("bible-status").textContent = librarySaveError;
+            return null;
+          }
           renderLibrary();
           return entry;
         }
@@ -2239,8 +2242,7 @@
           memorize.textContent = "Practice →";
           memorize.addEventListener("click", () => {
             const saved = addToLibrary(ref, entry.text, true);
-            $("library-status").textContent = ref + " added to your collection. Practice begins below.";
-            startPractice(ref, entry.text, saved.id);
+            if (saved) startPractice(ref, entry.text, saved.id);
           });
 
           const hide = document.createElement("button");
@@ -2302,6 +2304,8 @@
 
         let libFilter = "";
         let currentVerseId = null;
+        const librarySaveError = "Your collection could not be saved.";
+        let librarySaveFailed = false;
 
         function loadLibrary() {
           try {
@@ -2316,8 +2320,14 @@
         function saveLibrary(library) {
           try {
             localStorage.setItem(libraryKey, JSON.stringify(library));
+            librarySaveFailed = false;
+            if ($("library-status").textContent === librarySaveError) $("library-status").textContent = "";
+            if ($("bible-status").textContent === librarySaveError) $("bible-status").textContent = "";
+            return true;
           } catch (_) {
-            $("library-status").textContent = "Your collection could not be saved — browser storage is full.";
+            librarySaveFailed = true;
+            $("library-status").textContent = librarySaveError;
+            return false;
           }
         }
 
@@ -2347,11 +2357,11 @@
             .sort((a, b) => (a.status === "learned" ? 1 : 0) - (b.status === "learned" ? 1 : 0));
 
           if (!library.verses.length) {
-            status.textContent = "Nothing saved yet. Search above, then choose Save.";
+            status.textContent = librarySaveFailed ? librarySaveError : "Nothing saved yet. Search above, then choose Save.";
             return;
           }
 
-          status.textContent = shown.length
+          status.textContent = librarySaveFailed ? librarySaveError : shown.length
             ? library.verses.length + " saved · " + library.verses.filter((v) => v.status === "learned").length + " learned"
             : "No verses with this status yet.";
 
@@ -2427,8 +2437,12 @@
             group.setAttribute("list", "group-options");
             group.setAttribute("aria-label", "Group for " + entry.ref);
             group.addEventListener("change", () => {
+              const previous = entry.group;
               entry.group = group.value.trim();
-              saveLibrary(loadLibraryRefresh(entry));
+              if (!saveLibrary(loadLibraryRefresh(entry))) {
+                entry.group = previous;
+                group.value = previous || "";
+              }
             });
 
             actions.append(practice, hide, toggle, remove, group);
@@ -2456,7 +2470,7 @@
           entry.last = Date.now();
           if (score === 100) entry.status = "learned";
 
-          saveLibrary(library);
+          if (!saveLibrary(library)) $("scoring-note").textContent += " " + librarySaveError;
           renderLibrary();
         }
 
@@ -2686,7 +2700,7 @@
   </script>
 <details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Test is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
-<script id="acswebapps-updater" data-version="test-v22">
+<script id="acswebapps-updater" data-version="test-v23">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

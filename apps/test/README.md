@@ -8,7 +8,7 @@ The app can use verse text from the same Recovery Version source as the **Verses
 
 - Search by reference — `John 3:16`, `john 3:16-17`, `Rom. 8:28–30`, `1 Cor. 13:4`, `Jude 4`, or a whole chapter (`John 3`, capped at 20 verses). Book names, common abbreviations, and the same aliases as the Verses app are accepted.
 - Or search a few words of the verse (e.g. `God is love`) to find it by content.
-- Each result offers **Memorize** (saves the verse and starts practice), **Hide words**, and **Save**.
+- Each result offers **Practice** (saves the verse and starts practice), **Hide words**, and **Save**. If the verse cannot be saved, a message appears and you can still practice the text below.
 - The verse text works offline after the first load. If it cannot load, you are asked to retry; nothing else in the app is affected.
 
 ## Saved verses
