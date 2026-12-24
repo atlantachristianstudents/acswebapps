@@ -2444,36 +2444,53 @@
           }
         }
 
-        function saveUserMeta() {
+        function saveUserMeta(key, value) {
           try {
-            localStorage.setItem(EXTRA_KEYS.favorites, JSON.stringify([...favoriteIds]));
-            localStorage.setItem(EXTRA_KEYS.recent, JSON.stringify(recentIds.slice(0, 40)));
-          } catch {}
+            localStorage.setItem(key, JSON.stringify(value));
+            return true;
+          } catch {
+            toast("Could not save the change. Storage is full.");
+            return false;
+          }
         }
 
         function toggleFavorite(songId) {
           const id = String(songId);
-          if (favoriteIds.has(id)) {
-            favoriteIds.delete(id);
-            toast("Removed from Favorites.");
-          } else {
-            favoriteIds.add(id);
-            toast("Added to Favorites.");
-          }
-          saveUserMeta();
+          const next = new Set(favoriteIds);
+          const removed = next.delete(id);
+          if (!removed) next.add(id);
+          if (!saveUserMeta(EXTRA_KEYS.favorites, [...next])) return;
+          favoriteIds = next;
           renderAll();
+          toast(removed ? "Removed from Favorites." : "Added to Favorites.");
         }
 
         function recordRecentSong(songId) {
           const id = String(songId);
-          recentIds = [id, ...recentIds.filter((item) => item !== id)].slice(0, 40);
-          saveUserMeta();
+          const next = [id, ...recentIds.filter((item) => item !== id)].slice(0, 40);
+          if (!saveUserMeta(EXTRA_KEYS.recent, next)) return;
+          recentIds = next;
           updateNavCounts();
         }
 
         function saveBooks() {
-          localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
-          localStorage.setItem(STORAGE_KEYS.activeBook, activeBookId || "");
+          const previousActiveBookId = localStorage.getItem(STORAGE_KEYS.activeBook);
+          try {
+            localStorage.setItem(STORAGE_KEYS.activeBook, activeBookId || "");
+            localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
+            return true;
+          } catch {
+            try {
+              if (previousActiveBookId === null) localStorage.removeItem(STORAGE_KEYS.activeBook);
+              else localStorage.setItem(STORAGE_KEYS.activeBook, previousActiveBookId);
+            } catch {}
+            const view = activeCollectionView;
+            loadBooks();
+            if (view !== "book") activeCollectionView = view;
+            librarySelection.clear();
+            toast("Could not save the change. Storage is full.");
+            return false;
+          }
         }
 
         function loadBooks() {
@@ -2510,8 +2527,10 @@
           books.push(book);
           activeBookId = book.id;
           activeCollectionView = "book";
-          saveBooks();
+          librarySelection.clear();
+          const saved = saveBooks();
           renderAll();
+          if (!saved) return null;
           toast(`Created "${name}".`);
           return book;
         }
@@ -2520,9 +2539,9 @@
           const book = getActiveBook();
           if (!book) return;
           book.name = name;
-          saveBooks();
+          const saved = saveBooks();
           renderAll();
-          toast("Songbook renamed.");
+          if (saved) toast("Songbook renamed.");
         }
 
         function deleteBook() {
@@ -2534,15 +2553,17 @@
           activeBookId = books[0]?.id || null;
           activeCollectionView = activeBookId ? "book" : "all";
           selectedSongId = null;
-          saveBooks();
+          librarySelection.clear();
+          const saved = saveBooks();
           renderAll();
-          toast("Songbook deleted.");
+          if (saved) toast("Songbook deleted.");
         }
 
         function addSongToBook(songId) {
           let book = getActiveBook();
           if (!book) {
             book = createBook("My Songbook");
+            if (!book) return;
           }
 
           const id = String(songId);
@@ -2552,18 +2573,18 @@
           }
 
           book.songs.push(id);
-          saveBooks();
+          const saved = saveBooks();
           renderAll();
-          toast(`Added to ${book.name}.`);
+          if (saved) toast(`Added to ${book.name}.`);
         }
 
         function removeSongFromBook(songId) {
           const book = getActiveBook();
           if (!book) return;
           book.songs = book.songs.filter((id) => String(id) !== String(songId));
-          saveBooks();
+          const saved = saveBooks();
           renderAll();
-          toast(`Removed from ${book.name}.`);
+          if (saved) toast(`Removed from ${book.name}.`);
         }
 
         function reorderSongs(from, to) {
@@ -2573,8 +2594,8 @@
 
           const [moved] = book.songs.splice(from, 1);
           book.songs.splice(to, 0, moved);
-          saveBooks();
-          renderCollectionList();
+          if (saveBooks()) renderCollectionList();
+          else renderAll();
         }
 
         // ============================================================
@@ -2714,6 +2735,23 @@
           return songs.map((song) => ({ song, number: null }));
         }
 
+        function getFilteredCollectionItems(query = $("collectionSearch").value.trim().toLowerCase()) {
+          const items = getCurrentCollectionItems();
+          if (!query) return items;
+          return items.filter(
+            (item) =>
+              String(item.number) === query ||
+              item.song.title.toLowerCase().includes(query) ||
+              item.song.lyrics.toLowerCase().includes(query) ||
+              item.song.id.toLowerCase() === query,
+          );
+        }
+
+        function getAvailableSongIds(items = getFilteredCollectionItems()) {
+          const inBook = new Set((getActiveBook()?.songs || []).map(String));
+          return new Set(items.map((item) => item.song.id).filter((id) => !inBook.has(id)));
+        }
+
         function renderCollectionList() {
           const book = getActiveBook();
           const isBookView = activeCollectionView === "book" && Boolean(book);
@@ -2736,17 +2774,7 @@
           $("deleteBook").classList.toggle("hidden", !isBookView);
 
           const query = $("collectionSearch").value.trim().toLowerCase();
-          let items = getCurrentCollectionItems();
-
-          if (query) {
-            items = items.filter(
-              (item) =>
-                String(item.number) === query ||
-                item.song.title.toLowerCase().includes(query) ||
-                item.song.lyrics.toLowerCase().includes(query) ||
-                item.song.id.toLowerCase() === query,
-            );
-          }
+          const items = getFilteredCollectionItems(query);
 
           const showBatch = !isBookView && Boolean(book) && items.length > 0;
           $("libraryBatchBar").classList.toggle("hidden", !showBatch);
@@ -2829,12 +2857,13 @@
         }
 
         function updateBatchControls(items) {
-          const book = getActiveBook();
-          const inBook = new Set((book?.songs || []).map(String));
-          const available = items.filter((item) => !inBook.has(item.song.id));
+          const available = getAvailableSongIds(items);
+          for (const id of librarySelection) {
+            if (!available.has(id)) librarySelection.delete(id);
+          }
 
-          $("selectAllLibrary").disabled = !available.length;
-          $("selectAllLibrary").checked = available.length > 0 && librarySelection.size === available.length;
+          $("selectAllLibrary").disabled = !available.size;
+          $("selectAllLibrary").checked = available.size > 0 && librarySelection.size === available.size;
           $("addSelectedSongs").disabled = !librarySelection.size;
           $("addSelectedSongs").textContent = `Add to book (${librarySelection.size})`;
         }
@@ -3353,6 +3382,48 @@
           toast(`Exported "${book.name}".`);
         }
 
+        function storeImportedSongs(imported) {
+          return new Promise((resolve, reject) => {
+            const transaction = db.transaction(SONG_STORE, "readwrite");
+            const store = transaction.objectStore(SONG_STORE);
+            const request = store.getAll();
+            let result;
+
+            // Resolve conflicts and insert new records in the same transaction.
+            request.onsuccess = () => {
+              const known = new Map(request.result.map((song) => [song.id, song]));
+              const reservedIds = new Set(imported.map((song) => song.id));
+              const ids = imported.map((song) => {
+                const existing = known.get(song.id);
+                if (existing) {
+                  const sameContent = (item) => item.title === song.title && item.lyrics === song.lyrics;
+                  if (sameContent(existing)) return existing.id;
+
+                  const copy = [...known.values()].find(
+                    (item) => item.importedFromId === song.id && sameContent(item),
+                  );
+                  if (copy) return copy.id;
+
+                  let suffix = 1;
+                  let id = `${song.id}-imported-${suffix}`;
+                  while (known.has(id) || reservedIds.has(id)) {
+                    id = `${song.id}-imported-${++suffix}`;
+                  }
+                  song = { ...song, id, importedFromId: song.id };
+                }
+
+                store.add(song);
+                known.set(song.id, song);
+                return song.id;
+              });
+              result = { ids, records: [...known.values()] };
+            };
+            transaction.oncomplete = () => resolve(result);
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+          });
+        }
+
         async function importSongbook(file) {
           let parsed;
           try {
@@ -3381,10 +3452,14 @@
 
           if (!imported.length) return;
 
-          await dbPutMany(imported);
-          const known = new Map(songs.map((s) => [s.id, s]));
-          for (const s of imported) known.set(s.id, s);
-          songs = [...known.values()];
+          let result;
+          try {
+            result = await storeImportedSongs(imported);
+          } catch (error) {
+            toast(error?.name === "QuotaExceededError" ? "Could not import songs. Storage is full." : "Could not import songs.");
+            return;
+          }
+          songs = result.records;
 
           let name = String(bookData.name || "Imported songbook").slice(0, 80).trim() || "Imported songbook";
           while (books.some((b) => b.name === name)) name += " (imported)";
@@ -3392,16 +3467,17 @@
           const book = {
             id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
             name,
-            songs: imported.map((s) => s.id),
+            songs: result.ids,
             createdAt: Date.now(),
           };
 
           books.push(book);
           activeBookId = book.id;
           activeCollectionView = "book";
-          saveBooks();
+          librarySelection.clear();
+          const saved = saveBooks();
           renderAll();
-          toast(`Imported "${book.name}" (${book.songs.length} songs).`);
+          if (saved) toast(`Imported "${book.name}" (${book.songs.length} songs).`);
         }
 
         function showModal(title, description, value, confirmText, callback) {
@@ -3473,11 +3549,13 @@
 
           // Search & Batch Add
           $("collectionSearch").addEventListener("input", () => {
+            librarySelection.clear();
             clearTimeout(searchDebounceTimer);
             searchDebounceTimer = setTimeout(renderCollectionList, 30);
           });
           $("clearCollectionSearch").addEventListener("click", () => {
             $("collectionSearch").value = "";
+            librarySelection.clear();
             renderCollectionList();
             $("collectionSearch").focus();
           });
@@ -3485,12 +3563,7 @@
           $("selectAllLibrary").addEventListener("change", (e) => {
             librarySelection.clear();
             if (e.target.checked) {
-              const book = getActiveBook();
-              const inBook = new Set((book?.songs || []).map(String));
-              getCurrentCollectionItems()
-                .filter((i) => !inBook.has(i.song.id))
-                .slice(0, 150)
-                .forEach((i) => librarySelection.add(i.song.id));
+              getAvailableSongIds().forEach((id) => librarySelection.add(id));
             }
             renderCollectionList();
           });
@@ -3498,12 +3571,14 @@
           $("addSelectedSongs").addEventListener("click", () => {
             const book = getActiveBook();
             if (!book || !librarySelection.size) return;
-            const ids = [...librarySelection];
+            const available = getAvailableSongIds();
+            const ids = [...librarySelection].filter((id) => available.has(id));
+            if (!ids.length) return;
             book.songs.push(...ids);
             librarySelection.clear();
-            saveBooks();
+            const saved = saveBooks();
             renderAll();
-            toast(`Added ${ids.length} songs to ${book.name}.`);
+            if (saved) toast(`Added ${ids.length} songs to ${book.name}.`);
           });
 
           // Inspector Toolbar
@@ -3671,9 +3746,10 @@
             books = [];
             activeBookId = null;
             activeCollectionView = "all";
-            saveBooks();
+            librarySelection.clear();
+            const saved = saveBooks();
             renderAll();
-            toast("All songbooks deleted.");
+            if (saved) toast("All songbooks deleted.");
           });
 
           $("clearSongsButton").addEventListener("click", async () => {
@@ -3908,7 +3984,7 @@
       </nav>
     </details>
 
-    <script id="acswebapps-updater" data-version="songbook-v12">
+    <script id="acswebapps-updater" data-version="songbook-v13">
       (function () {
         "use strict";
         const pageVersion = document.currentScript.dataset.version;
