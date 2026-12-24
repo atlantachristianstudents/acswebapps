@@ -864,15 +864,31 @@ jobs:
               const action = process.env.ACTION;
               const number = Number(process.env.PR_NUMBER);
               const project = process.env.CLOUDFLARE_PAGES_PROJECT;
+              const sha = process.env.PR_SHA;
 
               if (!Number.isInteger(number) || number <= 0) {
                 throw new Error("Invalid PR number.");
               }
 
+              if (!project) {
+                throw new Error("Cloudflare Pages project is not configured.");
+              }
+
+              if (!["deploy", "update", "remove"].includes(action)) {
+                throw new Error(`Unsupported action: ${action}`);
+              }
+
               const marker = "<!-- pr-preview-status -->";
               const url = `https://pr-${number}.${project}.pages.dev/`;
 
-              const body = action === "remove"
+              // Generate the current update timestamp.
+              const updatedAt = new Date();
+              const timestamp = updatedAt.toISOString();
+              const readableTime = updatedAt.toUTCString();
+
+              const isRemoval = action === "remove";
+
+              const body = isRemoval
                 ? `${marker}
 
             ## PR preview cleanup completed
@@ -883,7 +899,16 @@ jobs:
 
             Cloudflare retains the latest deployment for this branch because the current cleanup procedure preserves it.
 
-            The shared Pages project and production deployments are untouched.`
+            The shared Pages project and production deployments are untouched.
+
+            ---
+
+            **Last updated:** ${readableTime}
+            **UTC timestamp:** \`${timestamp}\`
+            **Action:** Cleanup
+            **PR:** #${number}
+
+            <!-- This comment is automatically updated by PR Preview Deployments. -->`
                 : `${marker}
 
             ## PR preview deployed
@@ -892,7 +917,7 @@ jobs:
 
             **${url}**
 
-            A fresh deployment was created for commit \`${process.env.PR_SHA}\`.
+            A fresh deployment was created for commit \`${sha}\`.
 
             Older deployments for this PR are cleaned up automatically.
 
@@ -902,13 +927,23 @@ jobs:
             - \`/update-preview\` — create a fresh deployment.
             - \`/remove-preview\` — clean up older deployments.
 
+            ---
+
+            **Last updated:** ${readableTime}
+            **UTC timestamp:** \`${timestamp}\`
+            **Action:** ${action}
+            **PR:** #${number}
+            **Commit:** \`${sha}\`
+
             <!-- This comment is automatically updated by PR Preview Deployments. -->`;
 
               core.info("================================");
               core.info("PR PREVIEW COMMENT UPSERT");
+              core.info("================================");
               core.info(`PR: #${number}`);
               core.info(`Action: ${action}`);
               core.info(`Preview: ${url}`);
+              core.info(`Updated: ${timestamp}`);
               core.info("================================");
 
               // Retrieve all PR comments, including older pages.
@@ -923,8 +958,7 @@ jobs:
               );
 
               // Find this workflow's existing status comment.
-              // The heading fallback also recognizes comments
-              // created by the previous version of this workflow.
+              // The heading fallback also recognizes older comments.
               const matchingComments = comments
                 .filter(comment => {
                   if (comment.user?.type !== "Bot") {
@@ -957,6 +991,19 @@ jobs:
 
                 core.info("Successfully updated existing PR comment.");
 
+                // Remove older duplicate status comments.
+                for (const duplicate of matchingComments.slice(1)) {
+                  core.info(
+                    `Deleting duplicate status comment ID: ${duplicate.id}`
+                  );
+
+                  await github.rest.issues.deleteComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: duplicate.id
+                  });
+                }
+
               } else {
                 core.info("No existing status comment found.");
                 core.info("Creating the initial PR comment.");
@@ -974,6 +1021,7 @@ jobs:
               }
 
               core.info("PR preview status comment synchronized.");
+              core.info(`Last updated: ${timestamp}`);
 
             } catch (error) {
               core.error("================================");
