@@ -1,5 +1,3 @@
-let scriptureText = "";
-
 async function fetchScriptureText() {
   const response = await fetch("https://cdn.rapidfile.cc/FHh3yuZT6Fzl/RcV");
 
@@ -7,87 +5,16 @@ async function fetchScriptureText() {
     throw new Error("Could not download scripture text");
   }
 
-  scriptureText = await response.text();
+  return response.text();
 }
 
-async function loadScripture(forceRefresh = false) {
-  const CACHE_KEY = "logostype-scripture-v1";
-  const FETCH_DATE_KEY = "logostype-scripture-last-fetch";
-  const FIFTEEN_DAYS = 15 * 24 * 60 * 60 * 1000;
-
-  let text = null;
-  let lastFetch = 0;
-
-  // 1. Read last fetch timestamp
-  try {
-    lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0;
-  } catch (error) {
-    console.warn("Could not read fetch timestamp:", error);
-  }
-
-  // 2. Check cache age
-  const cacheExpired = !lastFetch || Date.now() - lastFetch > FIFTEEN_DAYS;
-
-  // 3. Try IndexedDB if cache is still fresh
-  if (!forceRefresh && !cacheExpired && window.indexedDB) {
-    try {
-      const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("logostype-database", 1);
-
-        request.onupgradeneeded = () => {
-          if (!request.result.objectStoreNames.contains("scripture")) {
-            request.result.createObjectStore("scripture");
-          }
-        };
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-
-      text = await new Promise((resolve, reject) => {
-        const transaction = db.transaction("scripture", "readonly");
-        const request = transaction.objectStore("scripture").get(CACHE_KEY);
-
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error);
-
-        transaction.oncomplete = () => db.close();
-        transaction.onerror = () => db.close();
-      });
-    } catch (error) {
-      console.warn("IndexedDB unavailable:", error);
-    }
-  }
-
-  // 4. Try localStorage if needed
-  if (!text && !forceRefresh && !cacheExpired) {
-    try {
-      text = localStorage.getItem(CACHE_KEY);
-    } catch (error) {
-      console.warn("localStorage unavailable:", error);
-    }
-  }
-
-  // 5. Download if missing, expired, or manually refreshed
-  const downloaded = !text || forceRefresh || cacheExpired;
-
-  if (downloaded) {
-    console.log("Downloading fresh Scripture...");
-    await fetchScriptureText();
-    text = scriptureText;
-  } else {
-    console.log("Using cached Scripture.");
-  }
-
-  // 6. Validate text
+function parseScriptureText(text) {
   if (typeof text !== "string" || !text.trim()) {
     throw new Error("Scripture text is empty or invalid");
   }
 
   const lines = text
     .split(/\r?\n/)
-    // The API may prefix verse text with a reference such as "Gen. 2:1".
-    // Normalize both downloaded and cached text before typing or reading it.
     .map((line) => line.trim().replace(/^(?:[1-3]\s*)?[A-Za-z][A-Za-z .-]*?\s*\d+:\d+\s+/, ""))
     .filter((line) => line.replace(/\p{P}/gu, "").trim());
 
@@ -95,46 +22,104 @@ async function loadScripture(forceRefresh = false) {
     throw new Error(`Scripture verse count mismatch: expected ${scriptureReferences.length}, received ${lines.length}`);
   }
 
-  // 7. Save valid text in IndexedDB
-  if (downloaded) {
-    try {
-      const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open("logostype-database", 1);
+  return lines;
+}
 
-        request.onupgradeneeded = () => {
-          if (!request.result.objectStoreNames.contains("scripture")) {
-            request.result.createObjectStore("scripture");
-          }
-        };
+function openScriptureDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("logostype-database", 1);
 
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("scripture")) {
+        request.result.createObjectStore("scripture");
+      }
+    };
 
-      await new Promise((resolve, reject) => {
-        const transaction = db.transaction("scripture", "readwrite");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
 
-        transaction.objectStore("scripture").put(text, CACHE_KEY);
+async function loadScripture(forceRefresh = false) {
+  const CACHE_KEY = "logostype-scripture-v1";
+  const FETCH_DATE_KEY = "logostype-scripture-last-fetch";
+  const FIFTEEN_DAYS = 15 * 24 * 60 * 60 * 1000;
 
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error);
-      });
+  let lastFetch = 0;
+  try {
+    lastFetch = Number(localStorage.getItem(FETCH_DATE_KEY)) || 0;
+  } catch (error) {
+    console.warn("Could not read fetch timestamp:", error);
+  }
+  const cacheExpired = !lastFetch || Date.now() - lastFetch > FIFTEEN_DAYS;
 
-      db.close();
-    } catch (error) {
-      console.warn("IndexedDB save failed:", error);
-    }
-
-    // 8. Save localStorage backup and fetch timestamp
-    try {
-      localStorage.setItem(CACHE_KEY, text);
-      localStorage.setItem(FETCH_DATE_KEY, String(Date.now()));
-    } catch (error) {
-      console.warn("localStorage save failed:", error);
-    }
-
-    console.log("Scripture cache updated.");
+  function removeBackup() {
+    try { localStorage.removeItem(CACHE_KEY); } catch (_) {}
   }
 
+  async function save(text) {
+    try {
+      const db = await openScriptureDb();
+      try {
+        await new Promise((resolve, reject) => {
+          const transaction = db.transaction("scripture", "readwrite");
+          transaction.objectStore("scripture").put(text, CACHE_KEY);
+          transaction.oncomplete = resolve;
+          transaction.onerror = transaction.onabort = () => reject(transaction.error);
+        });
+      } finally {
+        db.close();
+      }
+      removeBackup();
+      return true;
+    } catch (error) {
+      console.warn("IndexedDB save failed:", error);
+      return false;
+    }
+  }
+
+  async function download() {
+    const text = await fetchScriptureText();
+    const lines = parseScriptureText(text);
+    if (await save(text)) {
+      try { localStorage.setItem(FETCH_DATE_KEY, String(Date.now())); } catch (_) {}
+    }
+    return lines;
+  }
+
+  let lines = null;
+  try {
+    const db = await openScriptureDb();
+    try {
+      const text = await new Promise((resolve, reject) => {
+        const transaction = db.transaction("scripture", "readonly");
+        const request = transaction.objectStore("scripture").get(CACHE_KEY);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      if (text) lines = parseScriptureText(text);
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    console.warn("Could not read saved Scripture:", error);
+  }
+
+  if (lines) {
+    removeBackup();
+  } else {
+    let text = null;
+    try {
+      text = localStorage.getItem(CACHE_KEY);
+      if (text) lines = parseScriptureText(text);
+    } catch (error) {
+      console.warn("Could not read Scripture backup:", error);
+    }
+    if (lines) await save(text);
+  }
+
+  if (forceRefresh || !lines) return download();
+  if (cacheExpired && navigator.onLine !== false) download().catch(() => {});
   return lines;
 }
