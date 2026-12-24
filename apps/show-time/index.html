@@ -624,8 +624,8 @@ $('mode').title = 'Cycle to ' + (nextMode === 'timer' ? 'Timer' : nextMode === '
  const saveFailed = !storageOK || !viewStorageOK;
  const showSaveError = saveFailed && !document.fullscreenElement &&
    (mode === 'timer' ? deadline === null : mode === 'stopwatch' && stopwatchStart === null);
-  \status\.textContent = status;
-  if (\save-error\) \save-error\.hidden = !showSaveError;
+ if ($('status').textContent !== status) $('status').textContent = status;
+ $('save-error').hidden = !showSaveError;
  const historyStatus = !saveFailed
    ? 'Saved on this device. Select a duration to use it again.'
    : 'Timer or history changes could not be saved.';
@@ -794,7 +794,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="show-time-v48">
+<script id="acswebapps-updater" data-version="show-time-v49">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
