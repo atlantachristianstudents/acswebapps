@@ -2243,10 +2243,6 @@
           memorize.addEventListener("click", () => {
             const saved = addToLibrary(ref, entry.text, true);
             if (saved) startPractice(ref, entry.text, saved.id);
-            else {
-              $("reference").value = entry.text;
-              save();
-            }
           });
 
           const hide = document.createElement("button");
