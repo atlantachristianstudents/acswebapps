@@ -68,6 +68,7 @@
     .choices div { display:flex; flex-wrap:wrap; gap:6px; margin-top:5px; }
     .choices label,.choices button { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; min-height:38px; border:1px solid var(--line); border-radius:6px; font-size:16px; font-weight:400; }
     .choices label { cursor:pointer; background:var(--surface); color:var(--text); }
+    #keep-awake-control { margin-top:12px; }
     .choices input { width:1em; min-height:0; height:1em; padding:0; margin:0; accent-color:var(--accent); }
     aside p { color:var(--muted); margin-top:12px; font-size:13px; }
     .stage { background:#252525; color:#efeeeb; aspect-ratio:16/9; border-radius:8px; overflow:auto; font-family:Georgia,"Times New Roman",serif; }
@@ -207,6 +208,9 @@
             <p id="logoStatus" role="status"></p>
           </div>
         </form>
+        <div class="choices" id="keep-awake-control" hidden>
+          <label><input type="checkbox" id="keep-awake"> Keep screen on</label>
+        </div>
       </details>
       <h2>Preview</h2><div class="stage" id="preview"></div><p>Tap the slide or press Esc to return to editing.</p>
     </aside>
@@ -737,7 +741,76 @@
   flush();
 }());
   </script>
-<script id="acswebapps-updater" data-version="meeting-schedule-v7">
+<script id="acswebapps-keep-awake">
+(function () {
+  "use strict";
+  const key = "meeting-schedule-keep-awake";
+  const control = document.getElementById("keep-awake-control");
+  const checkbox = document.getElementById("keep-awake");
+  const supported = "wakeLock" in navigator;
+  let enabled = true;
+  let lock = null;
+  let pending = false;
+  let cancelled = false;
+  try { enabled = localStorage.getItem(key) !== "0"; } catch (_) {}
+
+  function wantsLock() {
+    return supported && enabled && document.visibilityState === "visible" &&
+      document.body.classList.contains("presenting");
+  }
+
+  async function syncWakeLock() {
+    if (!wantsLock()) {
+      if (pending) cancelled = true;
+      if (lock) {
+        const held = lock;
+        lock = null;
+        try { await held.release(); } catch (_) {}
+      }
+      return;
+    }
+    if (pending || (lock && !lock.released)) return;
+    pending = true;
+    cancelled = false;
+    try {
+      const next = await navigator.wakeLock.request("screen");
+      if (cancelled || !wantsLock()) {
+        await next.release();
+      } else if (!next.released) {
+        lock = next;
+        next.addEventListener("release", () => {
+          if (lock === next) lock = null;
+        }, { once: true });
+      }
+    } catch (_) {}
+    finally { pending = false; }
+    if (cancelled && wantsLock()) syncWakeLock();
+  }
+
+  function remember(value) {
+    checkbox.checked = enabled = value;
+    try { localStorage.setItem(key, enabled ? "1" : "0"); } catch (_) {}
+    syncWakeLock();
+  }
+
+  if (!supported) return;
+  checkbox.checked = enabled;
+  control.hidden = false;
+  checkbox.addEventListener("change", () => remember(checkbox.checked));
+  window.addEventListener("storage", event => {
+    if (event.key !== key) return;
+    checkbox.checked = enabled = event.newValue !== "0";
+    syncWakeLock();
+  });
+  document.addEventListener("visibilitychange", syncWakeLock);
+  document.addEventListener("pointerdown", syncWakeLock, true);
+  document.addEventListener("keydown", syncWakeLock, true);
+  new MutationObserver(syncWakeLock).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  syncWakeLock();
+})();
+</script>
+
+<script id="acswebapps-updater" data-version="meeting-schedule-v8">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

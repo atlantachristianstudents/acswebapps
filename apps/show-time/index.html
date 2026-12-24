@@ -128,6 +128,9 @@
     <span><button type="button" class="decimals-button" data-mode="timer">Timer: 0</button> <button type="button" class="decimals-button" data-mode="clock">Clock: 0</button> <button type="button" class="decimals-button" data-mode="stopwatch">Stopwatch: 0</button></span>
     <small>Tap to cycle 0, 1, or 2 decimals per mode. Same as pressing D.</small>
   </div>
+  <div class="row" id="keep-awake-control" hidden>
+    <label for="keep-awake"><input type="checkbox" id="keep-awake"> Keep screen on</label>
+  </div>
   <div class="row">
     <label for="settings-flash-enabled"><input type="checkbox" id="settings-flash-enabled"> Flash screen when done</label>
     <small>Briefly flash the background when a timer finishes.</small>
@@ -624,8 +627,8 @@ $('mode').title = 'Cycle to ' + (nextMode === 'timer' ? 'Timer' : nextMode === '
  const saveFailed = !storageOK || !viewStorageOK;
  const showSaveError = saveFailed && !document.fullscreenElement &&
    (mode === 'timer' ? deadline === null : mode === 'stopwatch' && stopwatchStart === null);
-  \status\.textContent = status;
-  if (\save-error\) \save-error\.hidden = !showSaveError;
+ if ($('status').textContent !== status) $('status').textContent = status;
+ $('save-error').hidden = !showSaveError;
  const historyStatus = !saveFailed
    ? 'Saved on this device. Select a duration to use it again.'
    : 'Timer or history changes could not be saved.';
@@ -794,7 +797,75 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="show-time-v48">
+<script id="acswebapps-keep-awake">
+(function () {
+  "use strict";
+  const key = "acswebapps-timer-keep-awake";
+  const control = document.getElementById("keep-awake-control");
+  const checkbox = document.getElementById("keep-awake");
+  const supported = "wakeLock" in navigator;
+  let enabled = true;
+  let lock = null;
+  let pending = false;
+  let cancelled = false;
+  try { enabled = localStorage.getItem(key) !== "0"; } catch (_) {}
+
+  function wantsLock() {
+    return supported && enabled && document.visibilityState === "visible";
+  }
+
+  async function syncWakeLock() {
+    if (!wantsLock()) {
+      if (pending) cancelled = true;
+      if (lock) {
+        const held = lock;
+        lock = null;
+        try { await held.release(); } catch (_) {}
+      }
+      return;
+    }
+    if (pending || (lock && !lock.released)) return;
+    pending = true;
+    cancelled = false;
+    try {
+      const next = await navigator.wakeLock.request("screen");
+      if (cancelled || !wantsLock()) {
+        await next.release();
+      } else if (!next.released) {
+        lock = next;
+        next.addEventListener("release", () => {
+          if (lock === next) lock = null;
+        }, { once: true });
+      }
+    } catch (_) {}
+    finally { pending = false; }
+    if (cancelled && wantsLock()) syncWakeLock();
+  }
+
+  function remember(value) {
+    checkbox.checked = enabled = value;
+    try { localStorage.setItem(key, enabled ? "1" : "0"); } catch (_) {}
+    syncWakeLock();
+  }
+
+  document.getElementById("settings-reset").addEventListener("click", () => remember(true));
+  if (!supported) return;
+  checkbox.checked = enabled;
+  control.hidden = false;
+  checkbox.addEventListener("change", () => remember(checkbox.checked));
+  window.addEventListener("storage", event => {
+    if (event.key !== key) return;
+    checkbox.checked = enabled = event.newValue !== "0";
+    syncWakeLock();
+  });
+  document.addEventListener("visibilitychange", syncWakeLock);
+  document.addEventListener("pointerdown", syncWakeLock, true);
+  document.addEventListener("keydown", syncWakeLock, true);
+  syncWakeLock();
+})();
+</script>
+
+<script id="acswebapps-updater" data-version="show-time-v49">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';

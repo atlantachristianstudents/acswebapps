@@ -100,6 +100,8 @@ Songbase’s API does not allow cross-origin browser reads, so live scraping hap
 
 Language-number views (including selected languages and both E/K variants), wrapping, number/text mode, bold lyrics, guitar chords, repeated choruses, full-song view, and sidebar/number-list visibility are remembered in `localStorage` under `bigtext-settings`. Theme and on-screen-control visibility keep their existing `bigtext-theme` and `bigtext-pad` keys. The last full-song/slide view is used when opening another hymn. Sizing still starts at Fill; displayed text, the current hymn/slide, and undo/redo history remain session-only. If browser storage is blocked or saved settings are invalid, the app uses safe defaults.
 
+**Keep screen on** is on by default in the on-screen controls, and the audience window follows the setting saved on this device.
+
 ### Burmese hymn text
 
 735 Burmese hymns from the Myanmar Hymns website are embedded separately in `index.html` (`burmese-data`), imported on 2026-11-11 from its published SQLite database. Search by Burmese title/text or `Burmese Hymns` plus a number, then select a result to present its lyrics. From an English hymn, the presentation language selector also offers its linked Burmese hymn(s). The import preserves verse/chorus text and stays available offline and under `file://`; loading a newer Songbase library retains it. The separate Myanmar young people’s/new-song collection is not included. Burmese 700 references English 1351, outside the current number view, but remains searchable. See [the website comparison](burmese_website_comparison.md) and [CSV](burmese_website_comparison.csv) for the comparison before this update.
