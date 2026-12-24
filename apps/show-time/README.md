@@ -14,6 +14,7 @@ A minimal, full-screen timer, clock, and stopwatch (countdown default: 90 second
 - Press **M** or select the sound button to mute/unmute the completion chime. Sound is on by default, and your choice is remembered. Audio uses Web Audio with no external files.
 - Press **A** or select the ambient button (top right) to open ambient sounds. Toggle them on or off, choose **Rain**, **Forest**, **Ocean**, or **White noise**, and adjust the volume with the slider. Ambient sound plays continuously — while the timer, clock, or stopwatch runs — until turned off; **A** or muting with **M** stops it immediately. Sounds are generated live with Web Audio (filtered noise and oscillators), so nothing is downloaded. The enabled state, sound, and volume are remembered; after reloading, audio resumes on your first click or key press (browsers require a user gesture before playing sound).
 - Press **D** to cycle 0 → 1 → 2 decimal places (`01:30` through `01:30.00`) for the current mode. Timer, clock, and stopwatch each remember their own precision. Duration entry still uses minutes and whole seconds.
+- **Keep screen on** is on by default in Settings and is remembered on this device. **Reset settings** turns it back on.
 - The Pause button turns alert red while the timer is running.
 - Status captions above the action buttons are visually hidden; screen readers still receive status updates.
 - The colon stays steady while running, paused, or stopped.

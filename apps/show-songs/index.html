@@ -182,6 +182,7 @@
       }
       #pad button svg { display: block; margin: auto; }
       #display-settings { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+      #display-settings:not([data-audience-open]) > :not(#keep-awake-control) { display: none; }
       #display-settings label { display: inline-flex; align-items: center; gap: 4px; font: 11px/1.2 var(--font-utility); }
       #display-settings select {
         min-height: 28px;
@@ -659,6 +660,7 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
     </main>
     <nav id="pad" aria-label="On-screen controls" hidden>
       <div id="display-settings" role="group" aria-label="Display settings" hidden>
+        <label id="keep-awake-control" hidden><input type="checkbox" id="keep-awake"> Keep screen on</label>
         <label>Theme <select id="display-theme"></select></label>
         <label id="display-font-control">Font <select id="display-font"></select></label>
         <label id="display-alignment-control">Alignment
@@ -5963,7 +5965,8 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
         };
         function syncPad() {
           if (!padOn) return;
-          displaySettings.hidden = !audienceWindow;
+          displaySettings.hidden = !audienceWindow && !("wakeLock" in navigator);
+          displaySettings.toggleAttribute("data-audience-open", !!audienceWindow);
           if (audienceWindow) {
             displayThemeSelect.value = String(themeIdx);
             displayThemeSelect.options[THEMES.length - 1].disabled = !customTheme;
@@ -6155,6 +6158,9 @@ body:has(#presentation:not([hidden]), #help:not([hidden])) #acswebapps-directory
           var fn = b && ACTIONS[b.getAttribute("data-act")];
           if (fn) {
             fn();
+            focusInput();
+          } else if (e.target.id === "keep-awake") {
+            e.target.blur();
             focusInput();
           }
         });
@@ -6656,7 +6662,76 @@ if (!document.documentElement.hasAttribute("data-audience")) (function () {
 }());
   </script>
 
-<script id="acswebapps-updater" data-version="big-text-v183">
+<script id="acswebapps-keep-awake">
+(function () {
+  "use strict";
+  const key = "bigtext-keep-awake";
+  const control = document.getElementById("keep-awake-control");
+  const checkbox = document.getElementById("keep-awake");
+  const supported = "wakeLock" in navigator;
+  let enabled = true;
+  let lock = null;
+  let pending = false;
+  let cancelled = false;
+  try { enabled = localStorage.getItem(key) !== "0"; } catch (_) {}
+
+  function wantsLock() {
+    return supported && enabled && document.visibilityState === "visible";
+  }
+
+  async function syncWakeLock() {
+    if (!wantsLock()) {
+      if (pending) cancelled = true;
+      if (lock) {
+        const held = lock;
+        lock = null;
+        try { await held.release(); } catch (_) {}
+      }
+      return;
+    }
+    if (pending || (lock && !lock.released)) return;
+    pending = true;
+    cancelled = false;
+    try {
+      const next = await navigator.wakeLock.request("screen");
+      if (cancelled || !wantsLock()) {
+        await next.release();
+      } else if (!next.released) {
+        lock = next;
+        next.addEventListener("release", () => {
+          if (lock === next) lock = null;
+        }, { once: true });
+      }
+    } catch (_) {}
+    finally { pending = false; }
+    if (cancelled && wantsLock()) syncWakeLock();
+  }
+
+  function remember(value) {
+    checkbox.checked = enabled = value;
+    try { localStorage.setItem(key, enabled ? "1" : "0"); } catch (_) {}
+    syncWakeLock();
+  }
+
+  if (!supported) return;
+  checkbox.checked = enabled;
+  control.hidden = document.documentElement.hasAttribute("data-audience");
+  checkbox.addEventListener("change", () => remember(checkbox.checked));
+  control.addEventListener("pointerdown", event => event.stopPropagation());
+  control.addEventListener("keydown", event => { if (event.key === " ") event.stopPropagation(); });
+  window.addEventListener("storage", event => {
+    if (event.key !== key) return;
+    checkbox.checked = enabled = event.newValue !== "0";
+    syncWakeLock();
+  });
+  document.addEventListener("visibilitychange", syncWakeLock);
+  document.addEventListener("pointerdown", syncWakeLock, true);
+  document.addEventListener("keydown", syncWakeLock, true);
+  syncWakeLock();
+})();
+</script>
+
+<script id="acswebapps-updater" data-version="big-text-v184">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
