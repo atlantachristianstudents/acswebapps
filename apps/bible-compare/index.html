@@ -348,7 +348,7 @@
 
 <details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Bible Compare is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 
-<script id="acswebapps-updater" data-version="bible-compare-v9">
+<script id="acswebapps-updater" data-version="bible-compare-v10">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
@@ -1822,12 +1822,16 @@ function goTo(book, chapter, verse, verseEnd) {
   }).then(function (restored) {
     if (restored && restored.some(Boolean)) refreshCurrentView();
   });
+  // Translation downloads run on their own chain so a failed Recovery
+  // Version load cannot keep them waiting; the online guard is preserved.
+  restoreTranslations.then(function () {
+    if (navigator.onLine !== false) startAutoDownloads();
+  });
   loadRcv().then(function (saved) {
     setStatus('');
     refreshCurrentView();
     if (navigator.onLine !== false) {
       if (saved) setStatus('The Recovery Version works offline.');
-      restoreTranslations.then(startAutoDownloads);
     }
   }).catch(function (error) {
     setStatus((navigator.onLine === false
