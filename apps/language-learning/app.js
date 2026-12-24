@@ -13,6 +13,10 @@
   var rate = store.get("rate", 0.85);
   var showTranslit = store.get("translit", true);
   var tab = "today";
+  try { var qp = new URLSearchParams(location.search);
+    if (ORDER.indexOf(qp.get("lang")) >= 0) lang = qp.get("lang");
+    if (["today","alphabet","reading","parallel","hymns","grammar","listen","plan"].indexOf(qp.get("tab")) >= 0) tab = qp.get("tab");
+  } catch (e) {}
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function todayKey() { return new Date().toISOString().slice(0, 10); }
@@ -318,10 +322,157 @@
     });
   }
 
+  // ---- Hymns (all languages) ----
+  var hymnSel = store.get("hymnSel", "practice-1"), hymnLine = -1, hymnShowEn = store.get("hymnShowEn", true);
+  var hymnQuery = "", songbaseHymns = null, hymnMsg = "";
+  function importedHymns() { return store.get("hymnImported", []); }
+  function allHymns() { return (window.HYMN_DATA || []).concat(importedHymns()).concat(songbaseHymns || []); }
+  function idbHymns(mode, value) {
+    return new Promise(function (resolve) {
+      if (!("indexedDB" in window)) return resolve(null);
+      var req = indexedDB.open("lang-learn-hymns", 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore("kv"); };
+      req.onerror = function () { resolve(null); };
+      req.onsuccess = function () {
+        var db = req.result, tx = db.transaction("kv", mode === "put" ? "readwrite" : "readonly");
+        var r = mode === "put" ? tx.objectStore("kv").put(value, "songbase") : tx.objectStore("kv").get("songbase");
+        r.onsuccess = function () { resolve(r.result || null); };
+        r.onerror = function () { resolve(null); };
+      };
+    });
+  }
+  idbHymns("get").then(function (saved) { if (saved && saved.length) { songbaseHymns = saved; if (tab === "hymns") render(); } });
+  function viewHymns(el) {
+    var d = DATA[lang], hymns = allHymns();
+    var results = E.hymnSearch(hymns, hymnQuery, lang);
+    var hymn = hymns.filter(function (h) { return h.id === hymnSel; })[0] || results[0] || hymns[0];
+    var lines = (hymn.lines && (hymn.lines[lang] || hymn.lines.en)) || [];
+    var enLines = (hymn.lines && hymn.lines.en) || [];
+    var vocab = E.hymnVocab(lines, d.words);
+    var knownVocab = vocab.filter(function (v) { return v.known; });
+    el.innerHTML = '<div class="panel"><h2>🎵 Hymns — learn ' + esc(d.name) + " by singing</h2>" +
+      '<p class="muted">Built-in practice hymns are original and aligned line-by-line in all seven languages. ' +
+      'For real hymnal hymns: search/open on <a href="' + window.HYMN_SOURCES.hymnalNet + '" target="_blank" rel="noopener">hymnal.net</a> ' +
+      '(its terms do not allow copying lyrics into other apps — prefixes like <b>f3</b> = French 3, <b>c1</b> = Chinese 1), ' +
+      'present numbers with <a href="' + window.HYMN_SOURCES.showSongs + (hymn.number ? "#song=" + encodeURIComponent(hymn.number) : "") + '">Show Songs</a>, ' +
+      'browse the <a href="' + window.HYMN_SOURCES.songbook + '">Songbook</a>, sync the Songbase catalog to this device below, or paste a hymn you have rights to use.</p>' +
+      '<div class="row"><input id="hymnQ" type="search" placeholder="Hymn number or title…" value="' + esc(hymnQuery) + '" style="flex:1;min-width:180px">' +
+      '<button id="hymnSync">⇩ Sync Songbase catalog</button>' +
+      '<button id="hymnEnBtn" aria-pressed="' + hymnShowEn + '">' + (hymnShowEn ? "Hide English" : "Show English") + "</button></div>" +
+      (hymnMsg ? '<p class="muted" role="status">' + esc(hymnMsg) + "</p>" : "") +
+      '<p class="muted">' + hymns.length + " hymns available (" + (window.HYMN_DATA || []).length + " practice · " +
+      importedHymns().length + " imported · " + (songbaseHymns ? songbaseHymns.length + " Songbase synced" : "Songbase not synced yet") + ")</p>" +
+      '<div class="row">' + results.slice(0, 24).map(function (h) {
+        return '<button data-hymn="' + esc(h.id) + '" aria-pressed="' + (h.id === hymn.id) + '">' +
+          (h.number ? esc(h.number) + " · " : "") + esc((h.title && (h.title[lang] || h.title.en)) || h.id) + "</button>";
+      }).join("") + "</div>" +
+      "<h3>" + (hymn.number ? esc(hymn.number) + " — " : "") + esc((hymn.title && (hymn.title[lang] || hymn.title.en)) || "") + "</h3>" +
+      '<div class="row">' + ORDER.concat(["en"]).map(function (c) {
+        var has = hymn.lines && hymn.lines[c];
+        return '<button data-hlang="' + c + '" aria-pressed="' + (c === lang) + '"' + (has ? "" : " disabled") + ">" +
+          esc(c === "en" ? "English" : DATA[c].name) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="row" style="margin-top:10px"><button class="primary" id="hymnSing">▶ Sing-along (line by line)</button>' +
+      '<button id="hymnStop">⏹ Stop</button></div>' +
+      lines.map(function (line, i) {
+        return '<div class="par-row' + (i === hymnLine ? " sel" : "") + '" data-hline="' + i + '">' +
+          (hymnShowEn && lang !== "en" ? '<div class="par-en">' + esc(enLines[i] || "") + "</div>" : "") +
+          '<div class="par-tg"><div class="text"' + (lang === "he" ? ' dir="rtl"' : "") + ">" + esc(line) + "</div>" +
+          '<div class="row"><button data-hsay="' + i + '">🔊 Hear line</button></div></div></div>';
+      }).join("") +
+      "<h3>Vocabulary in this hymn (" + knownVocab.length + "/" + vocab.length + " in your " + esc(d.name) + " pack)</h3>" +
+      '<div>' + vocab.map(function (v) {
+        return '<button class="chip" data-hvocab="' + esc(v.w) + '">' + esc(v.w) +
+          (v.known ? " — " + esc(v.known.g) : "") + "</button>";
+      }).join("") + '</div><div id="hymnGloss" class="muted" style="margin-top:8px"></div>' +
+      "<h3>Paste / import a hymn</h3>" +
+      '<p class="muted">Paste hymn lines in ' + esc(d.name) + " (one line per row) with its number/title. Stored only on this device, aligned with English if you paste that too.</p>" +
+      '<div class="row"><input id="impNum" placeholder="Number (e.g. 309)" style="width:9rem">' +
+      '<input id="impTitle" placeholder="Title" style="flex:1"></div>' +
+      "<label>" + esc(d.name) + ' lines<textarea id="impLines" rows="5"></textarea></label>' +
+      '<label>English lines (optional)<textarea id="impEn" rows="5"></textarea></label>' +
+      '<div class="row"><button class="primary" id="impSave">Save hymn on this device</button></div></div>';
+    $("hymnQ").oninput = function () { hymnQuery = this.value; var pos = this.selectionStart; render(); var q = $("hymnQ"); q.focus(); q.setSelectionRange(pos, pos); };
+    $("hymnEnBtn").onclick = function () { hymnShowEn = !hymnShowEn; store.set("hymnShowEn", hymnShowEn); render(); };
+    $("hymnSync").onclick = function () {
+      hymnMsg = "Syncing Songbase catalog to this device…"; render();
+      fetch(window.HYMN_SOURCES.songbaseApi).then(function (r) { return r.json(); }).then(function (payload) {
+        songbaseHymns = E.normalizeSongbase(payload);
+        hymnMsg = songbaseHymns.length ? "Synced " + songbaseHymns.length + " Songbase songs — search by number/title above. Cached on this device for offline use."
+          : "Songbase responded but no songs were recognized; use Songbook/Show Songs links or paste-import instead.";
+        return idbHymns("put", songbaseHymns);
+      }).catch(function () {
+        hymnMsg = "Could not reach Songbase (offline or blocked). Practice/imported hymns still work; try again online.";
+      }).then(render);
+    };
+    Array.prototype.forEach.call(el.querySelectorAll("[data-hymn]"), function (b) {
+      b.onclick = function () { hymnSel = b.dataset.hymn; store.set("hymnSel", hymnSel); hymnLine = -1; render(); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-hlang]"), function (b) {
+      b.onclick = function () {
+        if (b.dataset.hlang === "en") { hymnShowEn = true; store.set("hymnShowEn", true); render(); return; }
+        lang = b.dataset.hlang; store.set("lang", lang); session = null; render();
+      };
+    });
+    function singLine(i) {
+      if (i >= lines.length) { hymnLine = -1; render(); return; }
+      hymnLine = i; markDay(); render();
+      if (!("speechSynthesis" in window)) return;
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(lines[i]);
+      u.lang = TTS[lang]; u.rate = Math.min(rate, 0.8);
+      var v = speechSynthesis.getVoices().filter(function (x) { return x.lang && x.lang.toLowerCase().indexOf(TTS[lang].slice(0, 2)) === 0; })[0];
+      if (v) u.voice = v;
+      u.onend = function () { if (hymnLine === i) singLine(i + 1); };
+      speechSynthesis.speak(u);
+    }
+    $("hymnSing").onclick = function () { singLine(0); };
+    $("hymnStop").onclick = function () { hymnLine = -1; if ("speechSynthesis" in window) speechSynthesis.cancel(); render(); };
+    Array.prototype.forEach.call(el.querySelectorAll("[data-hsay]"), function (b) {
+      b.onclick = function () { hymnLine = +b.dataset.hsay; speak(lines[hymnLine], lang); markDay(); render(); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll("[data-hvocab]"), function (b) {
+      b.onclick = function () {
+        var v = vocab.filter(function (x) { return x.w === b.dataset.hvocab; })[0];
+        $("hymnGloss").textContent = v && v.known ? v.known.w + " · " + v.known.t + " — " + v.known.g
+          : b.dataset.hvocab + " — not in starter pack yet; compare with the English line.";
+        speak(b.dataset.hvocab, lang);
+      };
+    });
+    $("impSave").onclick = function () {
+      var tg = E.hymnLines($("impLines").value), en = E.hymnLines($("impEn").value);
+      if (!tg.length) { hymnMsg = "Paste at least one line first."; render(); return; }
+      var h = { id: "imported-" + Date.now(), number: $("impNum").value.trim(),
+        title: {}, lines: {}, kind: "imported" };
+      h.title[lang] = $("impTitle").value.trim() || ("Hymn " + (h.number || ""));
+      h.lines[lang] = tg; if (en.length) h.lines.en = en;
+      var list = importedHymns(); list.push(h); store.set("hymnImported", list);
+      hymnSel = h.id; store.set("hymnSel", hymnSel); hymnMsg = "Saved on this device."; markDay(); render();
+    };
+  }
+
+  // ---- Grammar ----
+  function viewGrammar(el) {
+    var d = DATA[lang], lessons = d.grammar || [];
+    el.innerHTML = '<div class="panel"><h2>Grammar — ' + esc(d.name) + "</h2>" +
+      (d.alphabetNote ? '<p class="muted">' + esc(d.alphabetNote) + "</p>" : "") +
+      (lessons.length ? lessons.map(function (g, i) {
+        return '<div class="phrase"><h3>' + (i + 1) + ". " + esc(g.title) + "</h3><p>" + esc(g.body) + "</p>" +
+          (g.example ? '<p class="muted">' + esc(g.example) + "</p>" : "") +
+          '<div class="row"><button data-gex="' + i + '">🔊 Hear example</button></div></div>';
+      }).join("") : '<p class="muted">Grammar lessons for this language are coming; use Reading + Parallel meanwhile.</p>') + "</div>";
+    Array.prototype.forEach.call(el.querySelectorAll("[data-gex]"), function (b) {
+      b.onclick = function () {
+        var ex = lessons[+b.dataset.gex].example || "";
+        speak(ex.split("—")[0].trim(), lang); markDay();
+      };
+    });
+  }
+
   // ---- Plan / settings ----
   function viewPlan(el) {
     el.innerHTML = '<div class="panel"><h2>Plan</h2>' +
-      "<p><b>One Bible language + one spoken language active.</b> Phase 1: Greek + Spanish. Phase 2: Hebrew (+Greek reading) + Korean. Phase 3: Chinese. Phase 4: French (fast after Spanish), then German (Germanic — cognates with English, cases/word order are the climb). Swap the spoken slot for whoever you're actually around in church life.</p>" +
+      "<p><b>One Bible language + one spoken language active.</b> Phase 1: Greek + Spanish. Phase 2: Hebrew (+Greek reading) + Korean. Phase 3: Chinese. Phase 4: French (fast after Spanish — full pack + grammar + hymns now in app; swap it into the spoken slot anytime), then German (Germanic — cognates with English, cases/word order are the climb). Swap the spoken slot for whoever you're actually around in church life.</p>" +
       "<p class=\"muted\">Daily: alphabet until fluent, 10 new words + reviews (SRS), one reading line listened + shadowed, one listening quiz round. ~15 min per active language.</p>" +
       "<h3>Settings</h3><p>Active languages:</p>" +
       ORDER.map(function (c) {
@@ -346,7 +497,7 @@
     renderLangs();
     Array.prototype.forEach.call($("tabs").children, function (b) { b.setAttribute("aria-pressed", b.dataset.tab === tab); });
     var el = $("view");
-    ({ today: viewToday, alphabet: viewAlphabet, reading: viewReading, parallel: viewParallel, listen: viewListen, plan: viewPlan })[tab](el);
+    ({ today: viewToday, alphabet: viewAlphabet, reading: viewReading, parallel: viewParallel, hymns: viewHymns, grammar: viewGrammar, listen: viewListen, plan: viewPlan })[tab](el);
   }
   Array.prototype.forEach.call($("tabs").children, function (b) {
     b.onclick = function () { tab = b.dataset.tab; render(); };

@@ -85,17 +85,20 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     <button data-tab="alphabet">Alphabet</button>
     <button data-tab="reading">Reading</button>
     <button data-tab="parallel">Parallel</button>
+    <button data-tab="hymns">🎵 Hymns</button>
+    <button data-tab="grammar">Grammar</button>
     <button data-tab="listen">Listening</button>
     <button data-tab="plan">Plan &amp; settings</button>
   </nav>
 </header>
 <main><div id="view"></div></main>
-<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Language Learning is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Greek and Hebrew for Bible reading; Korean, Chinese, Spanish, French and German for church life. Alphabet trainer, spaced-repetition flashcards (recall first, then grade), graded church-life reading with tap-word gloss, parallel reading (same ministry/Bible portion in English and the target language, sentence by sentence, hide-English quiz, paste your own portion), and listening quizzes using your browser's voices where available. Keep one Bible language and one spoken language active at a time. Progress is stored only on this device. It works offline after first load.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
+<details class="acswebapps-help"><summary aria-label="Help and navigation" title="Help and navigation">?</summary><nav aria-label="App navigation">Language Learning is part of the <a href="../../" style="color:inherit;text-decoration:underline">ACS Web Apps project</a>. Greek and Hebrew for Bible reading; Korean, Chinese, Spanish, French and German for church life. Alphabet trainer, spaced-repetition flashcards (recall first, then grade), graded church-life reading with tap-word gloss, parallel reading (same ministry/Bible portion in English and the target language, sentence by sentence, hide-English quiz, paste your own portion), hymn learning in every language (original aligned practice hymns, sing-along line by line, hymn vocabulary, Songbase catalog sync to this device, paste-import your own hymns, links out to hymnal.net/Show Songs/Songbook for real hymnal hymns), grammar lessons (full French course), and listening quizzes using your browser's voices where available. Keep one Bible language and one spoken language active at a time. Progress is stored only on this device. It works offline after first load.<div class="acs-update" data-acs-update><button type="button" data-acs-update-button>Check for updates</button><p class="acs-update-note">Save your work first; an update restarts the app.</p><p data-acs-update-status role="status" aria-live="polite"></p></div></nav></details>
 <script src="data.js"></script>
 <script src="parallel.js"></script>
+<script src="hymns.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
-<script id="acswebapps-updater" data-version="language-learning-v2">
+<script id="acswebapps-updater" data-version="language-learning-v3">
 // Self-contained app updater. Keep data-version aligned with this app's service-worker cache.
 (function () {
   'use strict';
