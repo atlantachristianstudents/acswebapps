@@ -352,9 +352,7 @@
     var knownVocab = vocab.filter(function (v) { return v.known; });
     el.innerHTML = '<div class="panel"><h2>🎵 Hymns — learn ' + esc(d.name) + " by singing</h2>" +
       '<p class="muted">Built-in practice hymns are original and aligned line-by-line in all seven languages. ' +
-      'For real hymnal hymns: search/open on <a href="' + window.HYMN_SOURCES.hymnalNet + '" target="_blank" rel="noopener">hymnal.net</a> ' +
-      '(its terms do not allow copying lyrics into other apps — prefixes like <b>f3</b> = French 3, <b>c1</b> = Chinese 1), ' +
-      'present numbers with <a href="' + window.HYMN_SOURCES.showSongs + (hymn.number ? "#song=" + encodeURIComponent(hymn.number) : "") + '">Show Songs</a>, ' +
+      'For real hymns: present numbers with <a href="' + window.HYMN_SOURCES.showSongs + (hymn.number ? "#song=" + encodeURIComponent(hymn.number) : "") + '">Show Songs</a>, ' +
       'browse the <a href="' + window.HYMN_SOURCES.songbook + '">Songbook</a>, sync the Songbase catalog to this device below, or paste a hymn you have rights to use.</p>' +
       '<div class="row"><input id="hymnQ" type="search" placeholder="Hymn number or title…" value="' + esc(hymnQuery) + '" style="flex:1;min-width:180px">' +
       '<button id="hymnSync">⇩ Sync Songbase catalog</button>' +

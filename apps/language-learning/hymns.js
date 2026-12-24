@@ -2,16 +2,11 @@
 // Built-in hymns are ORIGINAL practice hymns written for this app, aligned
 // line-by-line across English + all seven languages, so vocabulary and
 // sing-along work offline with no copyrighted lyrics bundled.
-// Real hymnal hymns: hymnal.net terms forbid copying/scraping/republishing
-// its lyrics or data in another app, so this app only LINKS OUT there
-// (search by number/title; prefixes like f3 = French 3, c1 = Chinese 1).
 // Songbase (songbase.life) is the catalog ACS Web Apps' Songbook/Show Songs
 // already sync user-initiated; Hymns mode can sync that same catalog into
 // this device's IndexedDB on tap and search it locally. Users can also
 // paste/import hymns they have rights to use; imports stay on-device.
 window.HYMN_SOURCES = {
-  hymnalNet: "https://www.hymnal.net/",
-  hymnalTerms: "https://www.hymnal.net/en/terms",
   songbaseApi: "https://songbase.life/api/v2/app_data",
   showSongs: "../show-songs/",
   songbook: "../songs/"

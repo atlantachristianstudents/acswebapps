@@ -19,8 +19,7 @@ Greek and Hebrew (reading the Bible), Korean, Chinese, Spanish, French and Germa
 - **🎵 Hymns** — learn every language by singing: original practice hymns
   aligned line-by-line in English + all seven languages, sing-along
   (line highlight + text-to-speech), language toggle, hymn vocabulary with
-  pack glosses, search by number/title. Real hymnal hymns: links out to
-  hymnal.net (its terms forbid copying lyrics/data into other apps),
+  pack glosses, search by number/title. Real hymns: links to
   Show Songs (cross-language hymn numbers) and Songbook; optional
   user-initiated Songbase catalog sync cached in IndexedDB on-device
   (same source Songbook/Show Songs use), plus paste-import hymns you have
@@ -49,4 +48,4 @@ this browser (localStorage). Works offline after first load.
 - `parallel.js` — parallel-reading portions (original ministry-style +
   public-domain verse fragments; no copyrighted LSM/RcV text)
 - `hymns.js` — aligned practice hymns + lawful hymn sources
-- `sw.js` — offline cache (`language-learning-v3`)
+- `sw.js` — offline cache (`language-learning-v4`)

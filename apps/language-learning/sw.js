@@ -1,6 +1,6 @@
 // Offline cache for this app. Bump VERSION whenever app files change,
 // and update the acswebapps-updater data-version in index.html to match.
-var VERSION = "language-learning-v3";
+var VERSION = "language-learning-v4";
 var FILES = ["./", "index.html", "style.css", "data.js", "parallel.js", "hymns.js", "engine.js", "app.js", "manifest.webmanifest", "icons/icon.svg"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
