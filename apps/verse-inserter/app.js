@@ -118,7 +118,13 @@ try{var trainingStyleEl=document.createElement("style");
 var doc={text:"",decisions:{},pins:[],manual:[],partSegments:{}};
 try{var sd=JSON.parse(localStorage.getItem("verse-inserter-document")||"null");if(sd)doc=sd;}catch(_){}
 if(!doc.partSegments)doc.partSegments={};if(!doc.decisions)doc.decisions={};
-function saveDoc(){try{localStorage.setItem("verse-inserter-document",JSON.stringify(doc));}catch(_){}}
+if(!doc.manual)doc.manual=[];
+var docSaveFailed=false;
+function saveDoc(){
+  try{localStorage.setItem("verse-inserter-document",JSON.stringify(doc));docSaveFailed=false;}
+  catch(_){docSaveFailed=true;}
+  renderBanner();
+}
 var detected={refs:[],mentions:[]};
 var verseTexts={}; /* refId -> {verses:[{verse,text}],translation,error} */
 var view="preview", verseFilter="all", reviewFilter="all";
@@ -141,17 +147,14 @@ function truncateCount(r){
   return null;
 }
 function verseCount(r){
-  var data=verseTexts[r.id];
+  var data=textFor(r);
   if(data&&data.verses&&data.verses.length)return data.verses.length;
-  if(r.wholeChapter)return Infinity;
-  var n=(r.verseEnd||r.verseStart)-(r.verseStart||1)+1;
-  if(r.endChapter&&r.endChapter!==r.chapter)n+=r.verseEnd||0;
-  return Math.max(n,1);
+  return r.wholeChapter?Infinity:Math.max(VI.verseCount(r),0);
 }
 function labelFor(r,style){
   var vs=settings.verseStyle;
   return VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,
-    style||vs.labelStyle,r.asWritten,r.partStart,r.partEnd);
+    style||vs.labelStyle,r.asWritten,r.partStart,r.partEnd,r.endChapter);
 }
 /* ---- partial-verse (a/b/c) segmentation ----
    The suffix names a successive portion as the citing outline segmented
@@ -218,7 +221,7 @@ function proposeStart(text,letter,letters){
 function proposeSegment(r){
   /* returns {start,end,whole,startLabel,endLabel,candidates} offsets into
      the first verse (start) / last verse (end) text */
-  var data=verseTexts[r.id];
+  var data=textFor(r);
   if(!data||!data.verses||!data.verses.length)return null;
   var first=data.verses[0].text,last=data.verses[data.verses.length-1].text;
   var seg={start:0,end:last.length,startVerse:0,endVerse:data.verses.length-1,whole:false,candidates:candidateBoundaries(first),sectionCount:strongBoundaries(first).length+1};
@@ -277,12 +280,12 @@ function applySegment(r,list){
       if(v===v2)return v.text.slice(rg.start,rg.end);
       return v.text.slice(rg.start)+" "+v2.text.slice(0,rg.end);
     }).join(" ").replace(/\s*\/\s*/g," ").replace(/\s+/g," ").trim();
-    return [{verse:list[0].verse,text:joined}];
+    return [{chapter:list[0].chapter,verse:list[0].verse,text:joined}];
   }
   var sv=Math.min(seg.startVerse||0,list.length-1);
   var ev=Math.min(seg.endVerse==null?list.length-1:seg.endVerse,list.length-1);
   if(ev<sv)ev=sv;
-  var out=list.slice(sv,ev+1).map(function(v){return {verse:v.verse,text:v.text};});
+  var out=list.slice(sv,ev+1).map(function(v){return {chapter:v.chapter,verse:v.verse,text:v.text};});
   if(sv===ev){
     out[0].text=out[0].text.slice(seg.start||0,seg.end==null?undefined:seg.end)
       .replace(/^\s*\/\s*/,"").trim();
@@ -354,12 +357,13 @@ function idbGet(key){return openDb().then(function(db){return new Promise(functi
   rq.onsuccess=function(){res(rq.result||null);};rq.onerror=function(){rej(rq.error);};});});}
 function idbPut(key,val){return openDb().then(function(db){return new Promise(function(res,rej){
   var tx=db.transaction("data","readwrite");tx.objectStore("data").put(val,key);
-  tx.oncomplete=function(){res();};tx.onerror=function(){rej(tx.error);};});});}
+  tx.oncomplete=function(){res();};tx.onerror=tx.onabort=function(){rej(tx.error);};});});}
 function normBook(s){return String(s).toLowerCase().replace(/^(\d)\s*/,"$1").replace(/[. ]/g,"");}
 var RCV_LOOKUP={};
 VI.BOOKS.forEach(function(b,i){RCV_LOOKUP[normBook(b[1])]=i;RCV_LOOKUP[normBook(b[0])]=i;});
 RCV_LOOKUP[normBook("Psalms")]=18;RCV_LOOKUP[normBook("Song of Songs")]=21;RCV_LOOKUP[normBook("SS")]=21;
 function parseRcv(text){
+  if(typeof text!=="string")return null;
   var map={},lines=text.split(/\r?\n/),pattern=/^([1-3]?\s?[A-Za-z .-]+?)\s+(\d+):(\d+)\s+(.*)$/,count=0;
   for(var i=0;i<lines.length;i++){var line=lines[i].trim();if(!line)continue;
     var m=line.match(pattern);if(!m)return null;
@@ -371,19 +375,29 @@ function loadRcv(){
   if(rcvMap)return Promise.resolve(rcvMap);
   var last=0;try{last=Number(localStorage.getItem("verse-inserter-rcv-last-fetch"))||0;}catch(_){}
   var expired=!last||Date.now()-last>FIFTEEN_DAYS;
+  function removeBackup(){try{localStorage.removeItem("verse-inserter-rcv-backup");}catch(_){}}
+  function persist(text){
+    return idbPut("rcv-text-v1",text).then(removeBackup,function(){});
+  }
   return idbGet("rcv-text-v1").catch(function(){return null;}).then(function(text){
-    if(!text&&!expired){try{text=localStorage.getItem("verse-inserter-rcv-backup");}catch(_){}}
-    if(text&&!expired){var p=parseRcv(text);if(p){rcvMap=p;return p;}}
+    var parsed=parseRcv(text);
+    if(parsed){removeBackup();return parsed;}
+    try{text=localStorage.getItem("verse-inserter-rcv-backup");}catch(_){}
+    parsed=parseRcv(text);
+    if(parsed)return persist(text).then(function(){return parsed;});
+    return null;
+  }).then(function(stored){
+    if(stored&&!expired){rcvMap=stored;return stored;}
     return fetch("https://cdn.rapidfile.cc/FHh3yuZT6Fzl/RcV").then(function(r){
       if(!r.ok)throw new Error("Could not load the Recovery Version. Check your connection.");
       return r.text();}).then(function(fresh){
       var parsed=parseRcv(fresh);
       if(!parsed)throw new Error("The Recovery Version text looked incomplete; please try again when online.");
-      rcvMap=parsed;idbPut("rcv-text-v1",fresh).catch(function(){});
-      try{localStorage.setItem("verse-inserter-rcv-backup",fresh);
-        localStorage.setItem("verse-inserter-rcv-last-fetch",String(Date.now()));}catch(_){}
-      return parsed;}).catch(function(err){
-      if(text){var p2=parseRcv(text);if(p2){rcvMap=p2;return p2;}}
+      rcvMap=parsed;
+      try{localStorage.setItem("verse-inserter-rcv-last-fetch",String(Date.now()));}catch(_){}
+      return persist(fresh).then(function(){return parsed;});
+    }).catch(function(err){
+      if(stored){rcvMap=stored;return stored;}
       throw err;});
   });
 }
@@ -412,28 +426,23 @@ function loadTranslation(code){
 function lookupLocal(r){
   var code=settings.version;
   var verses=[];
+  var book;
   if(code==="rcv"){
     if(!rcvMap)return null;
-    var start=r.wholeChapter?1:r.verseStart;
-    var end=r.wholeChapter?999:(r.endChapter&&r.endChapter!==r.chapter?999:r.verseEnd);
-    for(var v=start;v<=end;v++){
-      var t=rcvMap[r.book+":"+r.chapter+":"+v];
-      if(t===undefined)break;
-      verses.push({verse:v,text:cleanVerseText(t)});
-    }
-    if(r.endChapter&&r.endChapter!==r.chapter){
-      for(var v2=1;v2<=r.verseEnd;v2++){
-        var t2=rcvMap[r.book+":"+r.endChapter+":"+v2];
-        if(t2!==undefined)verses.push({verse:v2,text:cleanVerseText(t2)});
-      }
-    }
   }else{
     var data=transData[code];if(!data)return null;
-    var book=data[r.book];if(!book)return {verses:[],error:"Book not found in this version."};
-    var chap=book.chapters[r.chapter-1]||[];
-    var s2=r.wholeChapter?1:r.verseStart;
-    var e2=r.wholeChapter?chap.length:Math.min(r.verseEnd,chap.length);
-    for(var i=s2;i<=e2;i++)verses.push({verse:i,text:cleanVerseText(chap[i-1])});
+    book=data[r.book];if(!book)return {verses:[],error:"Book not found in this version."};
+  }
+  var lastChapter=r.endChapter||r.chapter;
+  for(var c=r.chapter;c<=lastChapter;c++){
+    var start=c===r.chapter&&!r.wholeChapter?r.verseStart:1;
+    var end=c===lastChapter&&!r.wholeChapter?r.verseEnd:Infinity;
+    var chap=book?(book.chapters[c-1]||[]):null;
+    for(var v=start;v<=end;v++){
+      var t=chap?chap[v-1]:rcvMap[r.book+":"+c+":"+v];
+      if(t===undefined)break;
+      verses.push({chapter:c,verse:v,text:cleanVerseText(t)});
+    }
   }
   var entry=TRANSLATIONS.filter(function(t){return t.code===code;})[0];
   return {verses:verses,translation:entry?entry.short:code,
@@ -457,6 +466,10 @@ function setFetchStatus(msg){
 var fetching=false,fetchQueued=false,fetchFailedSig=null,fetchRetriedSig=null,fetchRetryTimer=null,autoFetchTimer=null;
 function refSig(r){return [settings.source,settings.version,settings.apiBase,r.id,r.book,r.chapter,
   r.verseStart,r.verseEnd,r.endChapter||"",r.wholeChapter?1:0].join(":");}
+function textFor(r){
+  var d=verseTexts[r.id];
+  return d&&(!d._sig||d._sig===refSig(r))?d:null;
+}
 function activeRefs(){return detected.refs.filter(function(r){return !isOff(r)&&!r.unresolved;});}
 function missingRefs(){return activeRefs().filter(function(r){
   var d=verseTexts[r.id];return !d||d._sig!==refSig(r);});}
@@ -492,26 +505,30 @@ function fetchVerses(isRetry){
   var done=function(msg){fetchFailedSig=null;setFetchStatus(msg);render();if($("reviewDialog").open)renderReview();finishFetch();};
   if(settings.source==="api"){
     var payload={references:refs.map(function(r){return{id:r.id,
-      reference:VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full"),
-      book:VI.BOOKS[r.book][0],chapter:r.chapter,verseStart:r.verseStart,verseEnd:r.verseEnd};})};
-    fetch(settings.apiBase.replace(/\/$/,"")+"/verses",{method:"POST",
+      reference:VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full",null,null,null,r.endChapter),
+      book:VI.BOOKS[r.book][0],chapter:r.chapter,verseStart:r.verseStart,verseEnd:r.verseEnd,endChapter:r.endChapter||undefined};})};
+    return fetch(settings.apiBase.replace(/\/$/,"")+"/verses",{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})
     .then(function(r){if(!r.ok)throw new Error("API returned "+r.status);return r.json();})
     .then(function(data){
       var byId={};refs.forEach(function(r){byId[r.id]=r;});
       (data.results||[]).forEach(function(res){
         if(!byId[res.id])return;
+        var ref=byId[res.id],chapter=ref.chapter;
         verseTexts[res.id]={verses:(res.verses||(res.text?[{verse:null,text:res.text}]:[]))
-          .map(function(v){return{verse:v.verse,text:cleanVerseText(v.text)};}),
+          .map(function(v,i){
+            if(v.chapter!=null)chapter=+v.chapter;
+            else if(i&&+v.verse===1&&chapter<ref.endChapter)chapter++;
+            return {chapter:chapter,verse:v.verse,text:cleanVerseText(v.text)};
+          }),
           translation:res.translation||"",error:res.error||null,_sig:refSig(byId[res.id])};});
       refs.forEach(function(r){var d=verseTexts[r.id];
         if(!d||d._sig!==refSig(r))verseTexts[r.id]={verses:[],translation:"",
           error:"No result returned for this reference.",_sig:refSig(r)};});
       done("Fetched "+refs.length+" references from your API.");
     }).catch(function(e){fail("API unreachable ("+e.message+"). Retrying automatically…");});
-    return;
   }
-  loadTranslation(settings.version).then(function(){
+  return loadTranslation(settings.version).then(function(){
     refs.forEach(function(r){var d=lookupLocal(r)||{verses:[],translation:"",
       error:"Verse text unavailable."};d._sig=refSig(r);verseTexts[r.id]=d;});
     var entry=TRANSLATIONS.filter(function(t){return t.code===settings.version;})[0];
@@ -519,9 +536,13 @@ function fetchVerses(isRetry){
   }).catch(function(e){fail(e.message+" Retrying automatically…");});
 }
 /* ---------- rendering ---------- */
+function verseNumber(r,list,i){
+  var v=list[i],previous=i?list[i-1].chapter:r.chapter;
+  return v.chapter!=null&&v.chapter!==previous?v.chapter+":"+v.verse:v.verse;
+}
 function verseBlockHTML(r,forExport,collapsible,opts){ /* opts:{level,first,scripture} */
   var vs=settings.verseStyle;
-  var data=verseTexts[r.id];
+  var data=textFor(r);
   var label=labelFor(r);
   var body="";
   if(!data){
@@ -540,10 +561,12 @@ function verseBlockHTML(r,forExport,collapsible,opts){ /* opts:{level,first,scri
       /* Training print leaves the first verse unnumbered (the reference
          head gives it); later verses get superscript bold numbers
          attached to the following word. */
-      if(vs.verseNumbers&&v.verse!=null&&(list.length>1||r.wholeChapter)&&
-         !(trainingBlock&&vi===0)){
-        num=vs.numberStyle==="sup"?"<sup>"+v.verse+"</sup>"+(trainingBlock?"":" "):
-            vs.numberStyle==="bracket"?"["+v.verse+"] ":""+v.verse+" ";
+      var number=verseNumber(r,list,vi);
+      if(vs.verseNumbers&&v.verse!=null&&(list.length>1||r.wholeChapter||number!==v.verse)&&
+         !(trainingBlock&&vi===0&&number===v.verse)){
+        var n=esc(number);
+        num=vs.numberStyle==="sup"?"<sup>"+n+"</sup>"+(trainingBlock?"":" "):
+            vs.numberStyle==="bracket"?"["+n+"] ":""+n+" ";
       }
       return num+esc(displayVerseText(v.text));
     }).join(" ")+esc(note);
@@ -571,7 +594,7 @@ function verseBlockHTML(r,forExport,collapsible,opts){ /* opts:{level,first,scri
 }
 function verseBlockText(r,opts){ /* opts:{level,scripture} */
   var vs=settings.verseStyle;
-  var data=verseTexts[r.id];
+  var data=textFor(r);
   var label=labelFor(r);
   var trainingBlock=vs.block==="training";
   /* Txt indent mirrors the point-text column (3 spaces per level in the
@@ -582,8 +605,9 @@ function verseBlockText(r,opts){ /* opts:{level,scripture} */
   var list=applySegment(r,data.verses.slice()),trunc=truncateCount(r),note="";
   if(trunc&&list.length>trunc){list=list.slice(0,trunc);note=" … ["+label+" truncated]";}
   var body=list.map(function(v,vi){
-    return (vs.verseNumbers&&v.verse!=null&&list.length>1&&!(trainingBlock&&vi===0)?
-      v.verse+" ":"")+displayVerseText(v.text);
+    var number=verseNumber(r,list,vi);
+    return (vs.verseNumbers&&v.verse!=null&&(list.length>1||number!==v.verse)&&
+      !(trainingBlock&&vi===0&&number===v.verse)?number+" ":"")+displayVerseText(v.text);
   }).join(" ")+note;
   if(vs.quotes)body="“"+body+"”";
   var trans=(vs.translationLabel&&data.translation)?" ("+data.translation+")":"";
@@ -708,7 +732,7 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
         html+="<mark class=\""+cls+"\" data-ref=\""+ev.r.id+"\" tabindex=\"0\" role=\"button\" aria-label=\""+
           esc((ev.r.unresolved?"Unresolved reference ":"Reference ")+ev.r.text+" — open actions")+"\" title=\""+
           esc(ev.r.unresolved?"Unresolved — tap to set book/chapter":
-            VI.refLabel(ev.r.book,ev.r.chapter,ev.r.verseStart,ev.r.verseEnd,"abbr"))+"\">"+
+            labelFor(ev.r,"abbr"))+"\">"+
           inlineFmt(line.slice(s,e))+"</mark>";
       }else{
         html+="<span class=\"mention\" data-mention=\""+o.start+"\" tabindex=\"0\" role=\"button\" aria-label=\""+esc("Context mention "+line.slice(s,e)+" — open actions")+"\" title=\"Sets context — tap for actions\">"+
@@ -752,14 +776,74 @@ function renderDocument(mode){ /* mode: preview | result | cleanview ; returns {
            (isTraining()?" training-doc":"")+"\">"+htmlParts.join("")+"</div>",
           text:textParts.filter(Boolean).join("\n\n")+"\n"};
 }
-function render(){
+function newManualId(){
+  var n=0;
+  while(doc.manual.some(function(m){return m.id==="manual-"+n;}))n++;
+  return "manual-"+n;
+}
+function detectDocument(){
   detected=VI.detect(doc.text,{contextTracking:settings.contextTracking,
     chapterMentions:settings.chapterMentions,pins:doc.pins,
     longChapter:settings.longChapter,longRange:settings.longRange});
+  var changed=false,paras=doc.manual.length?paragraphs():[];
   doc.manual.forEach(function(mn){
-    if(!detected.refs.some(function(r){return r.start===mn.start;}))
-      detected.refs.push(mn);});
+    /* Legacy corrections used position-based detector IDs. Keep their
+       decisions, but give them IDs that cannot collide after an edit. */
+    if(mn.id.indexOf("manual-")!==0){
+      var oldId=mn.id;
+      mn.id="manual-"+oldId;
+      if(doc.decisions[oldId]){
+        doc.decisions[mn.id]=doc.decisions[oldId];delete doc.decisions[oldId];
+      }
+      delete verseTexts[oldId];
+      if(/^[,;]/.test(mn.text)&&mn.text.length>mn.end-mn.start)
+        mn.text=mn.text.slice(-(mn.end-mn.start));
+      changed=true;
+    }
+    if(!mn.text)return;
+    var best=-1,distance=Infinity,at=doc.text.indexOf(mn.text);
+    while(at!==-1){
+      var end=at+mn.text.length;
+      var conflict=detected.refs.some(function(r){
+        return r.start<end&&r.end>at&&
+          (r.id.indexOf("manual-")===0||r.start<at||r.end>end);
+      });
+      if(!conflict&&Math.abs(at-mn.start)<distance){
+        best=at;distance=Math.abs(at-mn.start);
+      }
+      at=doc.text.indexOf(mn.text,at+1);
+    }
+    if(best===-1)return;
+    if(best!==mn.start||mn.end!==best+mn.text.length){
+      mn.start=best;mn.end=best+mn.text.length;changed=true;
+    }
+    var para=0;
+    for(var i=0;i<paras.length&&paras[i].start<=best;i++)para=i;
+    detected.refs=detected.refs.filter(function(r){return r.start!==best;});
+    detected.mentions=detected.mentions.filter(function(m){return m.start!==best;});
+    detected.refs.push(Object.assign({},mn,{para:para,flags:mn.flags.slice()}));
+  });
   detected.refs.sort(function(a,b){return a.start-b.start;});
+  detected.refs.forEach(function(r){
+    if(r.id.indexOf("manual-")!==0&&(!r.endChapter||r.endChapter===r.chapter))return;
+    r.flags=r.flags.filter(function(f){return f.type!=="long";});
+    var n=verseCount(r);
+    if(n>(r.wholeChapter?settings.longChapter:settings.longRange))
+      r.flags.push({type:"long",reason:n===Infinity?"Passage across chapters is long.":"Passage of "+n+" verses is long."});
+  });
+  if(changed)saveDoc();
+  return detected;
+}
+function renderBanner(){
+  var longUndecided=reviewItems().filter(function(i){return i.type==="long"&&!i.decided;}).length;
+  $("banner").innerHTML=(docSaveFailed?"Could not save your document. Changes may be lost. ":"")+
+    (longUndecided&&view==="preview"?
+      longUndecided+" long passage"+(longUndecided>1?"s":"")+" to decide — shown in full for now (including in Copy and exports). "+
+      "<button class=\"small\" id=\"bannerReview\">Review</button>":"");
+  var br=$("bannerReview");if(br)br.onclick=openReview;
+}
+function render(){
+  detectDocument();
   var out=renderDocument(view);
   $("sheet").innerHTML=doc.text.trim()?out.html:
     "<div class=\"empty-state\"><h2>Start with a document</h2><p class=\"muted\">Paste or upload an outline — verse references are highlighted here for you to check.</p><div class=\"row\"><button class=\"primary\" id=\"emptyUpload\">Upload or paste</button><button id=\"emptyExample\">Load ministry example</button></div></div>";
@@ -769,11 +853,7 @@ function render(){
   $("refCount").textContent=n?n+" references":"";
   var items=reviewItems().filter(function(i){return !i.decided;});
   $("reviewCount").textContent=items.length?"("+items.length+")":"";
-  var longUndecided=items.filter(function(i){return i.type==="long";}).length;
-  $("banner").innerHTML=longUndecided&&view==="preview"?
-    longUndecided+" long passage"+(longUndecided>1?"s":"")+" to decide — shown in full for now (including in Copy and exports). "+
-    "<button class=\"small\" id=\"bannerReview\">Review</button>":"";
-  var br=$("bannerReview");if(br)br.onclick=openReview;
+  renderBanner();
   renderVerseList();renderPins();
   $("tabPreview").setAttribute("aria-pressed",view==="preview");
   $("tabResult").setAttribute("aria-pressed",view==="result");
@@ -798,7 +878,7 @@ function renderVerseList(){
     return "<button class=\"small\" data-vf=\""+f[0]+"\" aria-pressed=\""+(verseFilter===f[0])+"\">"+f[1]+"</button>";}).join("");
   var listHTML=list.map(function(r){
     var label=r.unresolved?"? "+r.text:
-      VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"abbr");
+      labelFor(r,"abbr");
     return "<div class=\"card\"><strong>"+esc(label)+"</strong> "+refChips(r)+
       "<div class=\"reason\">\u201c"+esc(r.text)+"\u201d</div>"+
       "<div class=\"row\"><button class=\"small\" data-act=\"toggle\" data-id=\""+r.id+"\">"+
@@ -946,7 +1026,7 @@ function renderReview(){
       labelFor(i.ref,"abbr")):i.mention.text;
     var actions="",extra="";
     if(i.type==="part"){
-      var seg=segmentFor(i.ref),data=verseTexts[i.ref.id];
+      var seg=segmentFor(i.ref),data=textFor(i.ref);
       var ckey=citationKey(i.ref);
       var emptySel=!!partSelEmpty[ckey];
       /* Clear only when the selection differs from the original
@@ -1010,12 +1090,12 @@ function renderReview(){
           "\">Clear</button>":"");
     }
     if(i.type!=="part"&&i.ref&&!i.ref.unresolved){
-      var vdata=verseTexts[i.ref.id];
+      var vdata=textFor(i.ref);
       var vbody;
       if(!vdata)vbody="<span class=\"muted\">Loading verse text\u2026</span>";
       else if(vdata.error)vbody="<span class=\"muted\">"+esc(vdata.error)+"</span>";
-      else vbody=applySegment(i.ref,vdata.verses.slice()).map(function(v){
-        return (v.verse!=null?"<sup>"+v.verse+"</sup> ":"")+esc(displayVerseText(v.text));
+      else vbody=applySegment(i.ref,vdata.verses.slice()).map(function(v,vi,list){
+        return (v.verse!=null?"<sup>"+esc(verseNumber(i.ref,list,vi))+"</sup> ":"")+esc(displayVerseText(v.text));
       }).join(" ");
       extra+="<details class=\"review-verse\"><summary>Verse text</summary>"+
         "<div class=\"part-verse\">"+vbody+"</div></details>";
@@ -1043,7 +1123,7 @@ function renderReview(){
     function applyRanges(ranges,source,segmentIxs){
       /* Toggling segments / completing a highlight IS the decision.
          Portion = union of selected segments in verse order. */
-      var item=items[+ix],data=verseTexts[item.ref.id];
+      var item=items[+ix],data=textFor(item.ref);
       if(!data||!data.verses||!data.verses.length)return;
       var offs=[],ft="";
       data.verses.forEach(function(v,vi){
@@ -1099,7 +1179,7 @@ function renderReview(){
         saveDoc();render();renderReview();
         return;
       }
-      var data=verseTexts[items[+ix].ref.id];
+      var data=textFor(items[+ix].ref);
       var fullText=data.verses.map(function(v){return v.text;}).join(" ");
       var segs=partSegments(fullText);
       applyRanges(selected.map(function(i){
@@ -1338,7 +1418,7 @@ function showRefDialog(){
 }
 function openRefSheet(r,anchor){if(anchor)lastRefAnchor=anchor;
   $("refDialogTitle").textContent=r.unresolved?"Unresolved reference":
-    VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full");
+    labelFor(r,"full");
   var flagged=reviewItems().some(function(i){return i.ref===r&&!i.decided;});
   $("refDialogBody").innerHTML=
     "<p class=\"muted\">\u201c"+esc(r.text)+"\u201d</p>"+
@@ -1353,7 +1433,7 @@ function openRefSheet(r,anchor){if(anchor)lastRefAnchor=anchor;
   showRefDialog();
   $("rsToggle").onclick=function(){$("refDialog").close();toggleRef(r);
     setFetchStatus((isOff(r)?"Turned off ":"Turned on ")+
-      VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"abbr")+".");};
+      labelFor(r,"abbr")+".");};
   $("rsCorrect").onclick=function(){openRefDialog(r,"correct");};
   $("rsPin").onclick=function(){openPinDialog(r.start,r.book,r.chapter);};
   var rv=$("rsReview");
@@ -1363,7 +1443,7 @@ function openRefSheet(r,anchor){if(anchor)lastRefAnchor=anchor;
 function openRefDialog(r,mode,anchor){if(anchor)lastRefAnchor=anchor;
   if(mode!=="correct"){openRefSheet(r);return;}
   $("refDialogTitle").textContent=r.unresolved?"Set book and chapter":
-    "Correct "+VI.refLabel(r.book,r.chapter,r.verseStart,r.verseEnd,"full");
+    "Correct "+labelFor(r,"full");
   var isLong=r.flags.some(function(f){return f.type==="long";});
   $("refDialogBody").innerHTML=
     "<p class=\"muted\">\u201c"+esc(r.text)+"\u201d"+(r.inferred?" — inferred from context":"")+"</p>"+
@@ -1376,6 +1456,7 @@ function openRefDialog(r,mode,anchor){if(anchor)lastRefAnchor=anchor;
     "<div class=\"grid2\">"+
     "<div class=\"field\"><label for=\"rdChapter\">Chapter</label><input type=\"number\" id=\"rdChapter\" min=\"1\" value=\""+(r.chapter||1)+"\"></div>"+
     "<div class=\"field\"><label for=\"rdV1\">Verse start</label><input type=\"number\" id=\"rdV1\" min=\"1\" value=\""+(r.verseStart||1)+"\"></div>"+
+    (r.endChapter&&r.endChapter!==r.chapter?"<div class=\"field\"><label for=\"rdC2\">End chapter</label><input type=\"number\" id=\"rdC2\" min=\"1\" value=\""+r.endChapter+"\"></div>":"")+
     "<div class=\"field\"><label for=\"rdV2\">Verse end</label><input type=\"number\" id=\"rdV2\" min=\"1\" value=\""+(r.verseEnd||r.verseStart||1)+"\"></div></div>"+
     "<label class=\"row\"><input type=\"checkbox\" id=\"rdPin\"> Also pin this as the context from here onward</label>"+
     "<div class=\"row\" style=\"margin-top:.7rem\">"+
@@ -1393,14 +1474,18 @@ function openRefDialog(r,mode,anchor){if(anchor)lastRefAnchor=anchor;
   $("rdPinOnly").onclick=function(){openPinDialog(r.start,r.book,r.chapter);};
   $("rdSave").onclick=function(){
     var book=+$("rdBook").value,chapter=Math.max(1,+$("rdChapter").value||1);
-    var v1=Math.max(1,+$("rdV1").value||1),v2=Math.max(v1,+$("rdV2").value||v1);
-    var manual={id:r.id,start:r.start,end:r.end,text:r.text,book:book,chapter:chapter,
-      verseStart:v1,verseEnd:v2,inferred:false,flags:[],
-      asWritten:VI.refLabel(book,chapter,v1,v2,"abbr"),para:r.para};
-    doc.manual=doc.manual.filter(function(m){return m.id!==r.id;});
+    var c2=Math.max(chapter,$("rdC2")?+$("rdC2").value||chapter:chapter);
+    var v1=Math.max(1,+$("rdV1").value||1),v2=Math.max(c2>chapter?1:v1,+$("rdV2").value||v1);
+    var id=r.id.indexOf("manual-")===0?r.id:newManualId();
+    var manual={id:id,start:r.start,end:r.end,text:doc.text.slice(r.start,r.end),book:book,chapter:chapter,
+      verseStart:v1,verseEnd:v2,endChapter:c2>chapter?c2:null,inferred:false,flags:[],
+      asWritten:VI.refLabel(book,chapter,v1,v2,"abbr",null,null,null,c2),para:r.para};
+    doc.manual=doc.manual.filter(function(m){return m.id!==id;});
     doc.manual.push(manual);
-    doc.decisions[r.id]=doc.decisions[r.id]||{};
-    doc.decisions[r.id].confirmed=true;doc.decisions[r.id].off=false;
+    var d=doc.decisions[r.id]||{};
+    if(id!==r.id)delete doc.decisions[r.id];
+    delete d.segment;
+    d.confirmed=true;d.off=false;doc.decisions[id]=d;
     if($("rdPin").checked)doc.pins.push({offset:r.start,book:book,chapter:chapter});
     delete verseTexts[r.id];
     saveDoc();$("refDialog").close();render();
@@ -1572,7 +1657,7 @@ function renderSettings(){
   bind("sSource","source");bind("sApi","apiBase");
   $("sApiTest").onclick=function(){
     $("sApiStatus").textContent="Testing…";
-    fetch(settings.apiBase.replace(/\/$/,"")+"/verses",{method:"POST",
+    return fetch(settings.apiBase.replace(/\/$/,"")+"/verses",{method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({references:[{id:"t1",reference:"John 3:16",book:"John",chapter:3,verseStart:16,verseEnd:16}]})})
     .then(function(r){return r.text();})
@@ -1810,10 +1895,11 @@ window.VerseInserterApp={DEFAULTS:DEFAULTS,PRESETS:PRESETS,
   _test:{applyTrainingDefaults:applyTrainingDefaults,resetToDefaults:resetToDefaults,
     setDocument:function(text,texts){
       doc={text:text,decisions:{},pins:[],manual:[],partSegments:{}};
-      detected=VI.detect(text,{contextTracking:settings.contextTracking,
-        chapterMentions:settings.chapterMentions,pins:[],
-        longChapter:settings.longChapter,longRange:settings.longRange});
-      verseTexts=texts||{};return detected;}}};
+      verseTexts=texts||{};return detectDocument();},
+    getDetected:function(){return detected;},
+    openRefDialog:openRefDialog,lookupLocal:lookupLocal,verseCount:verseCount,
+    setBibleData:function(rcv,translations){rcvMap=rcv;transData=translations;},
+    loadRcv:loadRcv,fetchVerses:fetchVerses,reviewItems:reviewItems}};
 
 
 /* Quick dismiss for every panel/dialog/menu: x, backdrop, Esc, focus return */
@@ -1996,9 +2082,9 @@ $("sheet").addEventListener("mouseup",function(){
   if(at<0)return;
   if(detected.refs.some(function(r){return at>=r.start&&at<r.end;}))return;
   var guess=VI.detect(text,{}).refs[0];
-  var manual={id:"m"+at,start:at,end:at+text.length,text:text,
+  var manual={id:newManualId(),start:at,end:at+text.length,text:text,
     book:guess?guess.book:42,chapter:guess?guess.chapter:1,
-    verseStart:guess?guess.verseStart:1,verseEnd:guess?guess.verseEnd:1,
+    verseStart:guess?guess.verseStart:1,verseEnd:guess?guess.verseEnd:1,endChapter:guess?guess.endChapter:null,
     inferred:false,flags:[],asWritten:text,para:0};
   doc.manual.push(manual);saveDoc();render();openRefSheet(manual,sel.rangeCount?sel.getRangeAt(0).getBoundingClientRect():null);
   setFetchStatus("Added \u201c"+text+"\u201d as a reference — turn it off in its actions if that was wrong.");

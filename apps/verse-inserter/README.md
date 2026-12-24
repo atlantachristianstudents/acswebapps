@@ -16,9 +16,11 @@ this folder. It works offline.
   "in Ephesians… chapter 3 verse 5… verse 8" resolves to Ephesians 3:8, a
   parenthetical (John 3:16) does not override the context, and a bare (5:13)
   sets the chapter for a following (v. 14). Bracketed page numbers like [409]
-  are never treated as references.
+  are never treated as references. Ranges across chapters include all verses
+  between the start and end, with the chapter shown when verse numbering restarts.
 - **Fix detections**: tap a highlight to turn it off or correct it, select
-  missed text to add it, pin "take this as the current book and chapter" at
+  missed text to add it. Corrections follow the original reference when text
+  before it changes. Pin "take this as the current book and chapter" at
   any point (following inferences recompute), and work the unified **Review**
   queue (context-reset, book, chapter, verse, and long-passage items, each
   with a plain-language reason). Long passages are shown in full by
